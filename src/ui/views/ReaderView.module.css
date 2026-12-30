@@ -1,0 +1,144 @@
+.container {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 4rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.toolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.toolbarRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.btn {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+}
+
+.btn:hover {
+  background: var(--bg-subtle);
+}
+
+.langBadge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--bg-accent-soft);
+  color: var(--accent);
+}
+
+.toggleLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.docHeader {
+  margin-bottom: 1.75rem;
+}
+
+.title {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-reading);
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.meta {
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.readingBody {
+  font-family: var(--font-reading);
+  line-height: 1.8;
+  color: var(--ink-primary);
+  max-width: 68ch;
+  white-space: pre-wrap;
+}
+
+/* PURE CLEAN BY DEFAULT: zero visual difference when highlight toggle is OFF (DEC-009) */
+.annotatedClean {
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.annotatedHighlighted {
+  cursor: pointer;
+  border-radius: 3px;
+  background-color: var(--bg-highlight);
+  box-shadow: inset 0 -1px 0 rgba(180, 130, 40, 0.4);
+}
+
+.annotatedActive {
+  background-color: var(--bg-highlight-active);
+  border-radius: 3px;
+}
+
+.word {
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.word:hover {
+  background-color: rgba(44, 94, 79, 0.06);
+}
+
+.selectionBar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.9rem;
+  padding: 0.35rem 0.65rem;
+  background: var(--bg-accent-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+}
+
+.selectionBtn {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+}
+
+.errorBox {
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.85rem;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+}

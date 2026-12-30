@@ -1,0 +1,73 @@
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 1.25rem;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  font-family: var(--font-reading);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: -0.01em;
+}
+
+.navTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.navBtn {
+  padding: 0.38rem 0.78rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.navBtn:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.navBtnActive {
+  background: var(--bg-accent-soft);
+  color: var(--accent);
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 0.3rem;
+  padding: 0.04rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--bg-warning-soft);
+  color: var(--warning);
+}
+
+.main {
+  flex: 1;
+}
+
+.loading {
+  padding: 3rem;
+  text-align: center;
+  color: var(--ink-muted);
+}

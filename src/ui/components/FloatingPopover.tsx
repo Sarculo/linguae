@@ -1,0 +1,610 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  normalizeHeadwordKey,
+  type DictionaryLookupResult,
+  type TextDocument,
+} from '../../core';
+import { useApp } from '../state/AppContext';
+import { DictionaryLookupDrawer } from './DictionaryLookupDrawer';
+import styles from './FloatingPopover.module.css';
+
+export interface PopoverAnchorRect {
+  top: number;
+  left: number;
+  bottom: number;
+  right: number;
+}
+
+export type PopoverTarget =
+  | {
+      kind: 'annotated';
+      annotationId: string;
+      surface: string;
+      anchor: PopoverAnchorRect;
+    }
+  | {
+      kind: 'unannotated';
+      surface: string;
+      plainStart: number;
+      plainEnd: number;
+      anchor: PopoverAnchorRect;
+    };
+
+export interface FloatingPopoverProps {
+  document: TextDocument;
+  target: PopoverTarget;
+  onClose: () => void;
+  onJumpToConflicts?: () => void;
+}
+
+export function FloatingPopover({
+  document: doc,
+  target,
+  onClose,
+  onJumpToConflicts,
+}: FloatingPopoverProps) {
+  const { dictionaries, conflicts, upsertAnnotation, removeAnnotation } = useApp();
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  const dict = dictionaries[doc.language];
+  const annotation =
+    target.kind === 'annotated' ? doc.annotations[target.annotationId] : undefined;
+  const linkedEntry = annotation?.lemma ? dict?.entries[annotation.lemma] : undefined;
+  const activeLinkedEntry = linkedEntry && !linkedEntry.deletedAt ? linkedEntry : undefined;
+
+  // Read-only by default (DEC-010)
+  const [editing, setEditing] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [showLookup, setShowLookup] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Unannotated manual headword search picker
+  const [pickerQuery, setPickerQuery] = useState('');
+
+  // Edit form fields
+  const [editLemma, setEditLemma] = useState('');
+  const [editExplanation, setEditExplanation] = useState('');
+  const [editHere, setEditHere] = useState('');
+  const [editDetails, setEditDetails] = useState('');
+  const [showEditDetails, setShowEditDetails] = useState(false);
+
+  // Reset local state when switching target
+  useEffect(() => {
+    setEditing(false);
+    setShowDetails(false);
+    setShowLookup(false);
+    setError(null);
+    setPickerQuery('');
+  }, [target]);
+
+  // Close on Escape or outside click
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const node = popoverRef.current;
+      if (node && !node.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [onClose]);
+
+  const positionStyle = useMemo(() => {
+    const width = Math.min(360, window.innerWidth - 24);
+    let left = target.anchor.left;
+    if (left + width > window.innerWidth - 12) {
+      left = Math.max(12, window.innerWidth - width - 12);
+    }
+    if (left < 12) {
+      left = 12;
+    }
+
+    const preferBelow = target.anchor.bottom + 8;
+    const spaceBelow = window.innerHeight - target.anchor.bottom - 16;
+    if (spaceBelow >= 220 || target.anchor.top < 240) {
+      return {
+        left: `${Math.round(left)}px`,
+        top: `${Math.round(Math.min(preferBelow, Math.max(12, window.innerHeight - 160)))}px`,
+      };
+    }
+
+    return {
+      left: `${Math.round(left)}px`,
+      bottom: `${Math.round(Math.max(12, window.innerHeight - target.anchor.top + 8))}px`,
+    };
+  }, [target.anchor]);
+
+  const exactCandidateKey = normalizeHeadwordKey(target.surface, doc.language);
+  const exactCandidateRaw = dict?.entries[exactCandidateKey];
+  const exactCandidate =
+    target.kind === 'unannotated' && exactCandidateRaw && !exactCandidateRaw.deletedAt
+      ? { key: exactCandidateKey, entry: exactCandidateRaw }
+      : undefined;
+
+  const pickerMatches = useMemo(() => {
+    if (target.kind !== 'unannotated' || !dict) {
+      return [];
+    }
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) {
+      return [];
+    }
+    return Object.entries(dict.entries)
+      .filter(([, entry]) => !entry.deletedAt)
+      .filter(
+        ([key, entry]) =>
+          key.includes(q) ||
+          entry.headword.toLowerCase().includes(q) ||
+          entry.explanation.toLowerCase().includes(q),
+      )
+      .slice(0, 8);
+  }, [dict, pickerQuery, target.kind]);
+
+  const localConflictForLemma = useMemo(() => {
+    const key = annotation?.lemma ?? exactCandidate?.key;
+    if (!key) {
+      return undefined;
+    }
+    return conflicts.find(
+      (c) => c.language === doc.language && c.normalizedHeadword === key,
+    );
+  }, [annotation?.lemma, conflicts, doc.language, exactCandidate?.key]);
+
+  const beginEdit = (seed?: { lemma?: string; explanation?: string; details?: string; here?: string }) => {
+    setEditLemma(seed?.lemma ?? activeLinkedEntry?.headword ?? annotation?.lemma ?? '');
+    setEditExplanation(seed?.explanation ?? activeLinkedEntry?.explanation ?? '');
+    setEditHere(seed?.here ?? annotation?.here ?? '');
+    const initialDetails = seed?.details ?? activeLinkedEntry?.details ?? '';
+    setEditDetails(initialDetails);
+    setShowEditDetails(initialDetails.length > 0);
+    setShowLookup(false);
+    setError(null);
+    setEditing(true);
+  };
+
+  const handleAttachExisting = async (headword: string) => {
+    if (target.kind !== 'unannotated') {
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await upsertAnnotation({
+        textId: doc.id,
+        wrapRange: { start: target.plainStart, end: target.plainEnd },
+        lemma: headword,
+      });
+      if (!res.ok) {
+        setError(res.error ?? 'Could not attach word.');
+        return;
+      }
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await upsertAnnotation({
+        textId: doc.id,
+        annotationId: target.kind === 'annotated' ? target.annotationId : undefined,
+        wrapRange:
+          target.kind === 'unannotated'
+            ? { start: target.plainStart, end: target.plainEnd }
+            : undefined,
+        lemma: editLemma,
+        explanation: editExplanation,
+        here: editHere,
+        details: editDetails,
+      });
+      if (!res.ok) {
+        setError(res.error ?? 'Could not save annotation.');
+        return;
+      }
+      setEditing(false);
+      if (target.kind === 'unannotated') {
+        onClose();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemove = async () => {
+    if (target.kind !== 'annotated') {
+      return;
+    }
+    setSaving(true);
+    try {
+      await removeAnnotation(doc.id, target.annotationId);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLookupInsert = (result: DictionaryLookupResult) => {
+    if (editing) {
+      setEditExplanation(result.definition);
+      if (!editLemma.trim()) {
+        setEditLemma(result.headword);
+      }
+      setShowLookup(false);
+    } else {
+      beginEdit({
+        lemma: activeLinkedEntry?.headword ?? annotation?.lemma ?? result.headword,
+        explanation: result.definition,
+        details: activeLinkedEntry?.details ?? result.extra,
+        here: annotation?.here,
+      });
+    }
+  };
+
+  const handleLookupAppendDetails = (result: DictionaryLookupResult) => {
+    const snippet = [result.providerName, result.partOfSpeech, result.extra ?? result.definition]
+      .filter(Boolean)
+      .join(' — ');
+    if (editing) {
+      setEditDetails((prev) => (prev.trim() ? `${prev.trim()}\n\n${snippet}` : snippet));
+      setShowEditDetails(true);
+      setShowLookup(false);
+    } else {
+      const merged = activeLinkedEntry?.details
+        ? `${activeLinkedEntry.details}\n\n${snippet}`
+        : snippet;
+      beginEdit({
+        lemma: activeLinkedEntry?.headword ?? annotation?.lemma ?? result.headword,
+        explanation: activeLinkedEntry?.explanation ?? '',
+        details: merged,
+        here: annotation?.here,
+      });
+    }
+  };
+
+  const displayHeadword = activeLinkedEntry?.headword ?? annotation?.lemma;
+  const lookupInitialTerm =
+    editing && editLemma.trim()
+      ? editLemma.trim()
+      : displayHeadword || target.surface;
+
+  return (
+    <div
+      ref={popoverRef}
+      className={styles.popover}
+      style={positionStyle}
+      role="dialog"
+      aria-label={`Note for ${target.surface}`}
+    >
+      <div className={styles.header}>
+        <div className={styles.wordGroup}>
+          <span className={styles.surface}>{target.surface}</span>
+          {displayHeadword &&
+            normalizeHeadwordKey(displayHeadword, doc.language) !==
+              normalizeHeadwordKey(target.surface, doc.language) && (
+              <>
+                <span className={styles.lemmaArrow}>→</span>
+                <span className={styles.lemma}>{displayHeadword}</span>
+              </>
+            )}
+        </div>
+        <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </div>
+
+      {error && <div className={styles.errorMsg}>{error}</div>}
+
+      {/* STATE C: Edit mode */}
+      {editing && (
+        <div>
+          <div className={styles.field}>
+            <label className={styles.fieldLabel} htmlFor="pop-lemma">
+              Headword (lemma)
+            </label>
+            <input
+              id="pop-lemma"
+              type="text"
+              className={styles.input}
+              list="pop-lemma-options"
+              value={editLemma}
+              onChange={(e) => setEditLemma(e.target.value)}
+              placeholder="Optional base form"
+            />
+            <datalist id="pop-lemma-options">
+              {dict &&
+                Object.values(dict.entries)
+                  .filter((e) => !e.deletedAt)
+                  .map((e) => <option key={e.headword} value={e.headword} />)}
+            </datalist>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.fieldLabel} htmlFor="pop-explanation">
+              Explanation
+            </label>
+            <textarea
+              id="pop-explanation"
+              className={styles.textarea}
+              value={editExplanation}
+              onChange={(e) => setEditExplanation(e.target.value)}
+              placeholder="Reusable meaning saved in Personal Dictionary"
+            />
+            {editLemma.trim() && (
+              <p className={styles.hint}>
+                Stored under Personal Dictionary ({doc.language}).
+              </p>
+            )}
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.fieldLabel} htmlFor="pop-here">
+              Here:
+            </label>
+            <textarea
+              id="pop-here"
+              className={styles.textarea}
+              value={editHere}
+              onChange={(e) => setEditHere(e.target.value)}
+              placeholder="Meaning, inflection, or role in this sentence"
+            />
+          </div>
+
+          <div className={styles.section}>
+            <button
+              type="button"
+              className={styles.detailsToggle}
+              onClick={() => setShowEditDetails((prev) => !prev)}
+            >
+              {showEditDetails ? '▾' : '▸'} Details
+            </button>
+            {showEditDetails && (
+              <textarea
+                aria-label="Details"
+                className={styles.textarea}
+                value={editDetails}
+                onChange={(e) => setEditDetails(e.target.value)}
+                placeholder="IPA, part of speech, principal parts, examples, notes…"
+              />
+            )}
+          </div>
+
+          {showLookup && (
+            <DictionaryLookupDrawer
+              initialTerm={lookupInitialTerm}
+              language={doc.language}
+              onInsertExplanation={handleLookupInsert}
+              onAppendDetails={handleLookupAppendDetails}
+              onClose={() => setShowLookup(false)}
+            />
+          )}
+
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              disabled={saving}
+              onClick={() => void handleSave()}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => {
+                setEditing(false);
+                setShowLookup(false);
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => setShowLookup((prev) => !prev)}
+            >
+              Import explanation from…
+            </button>
+            {target.kind === 'annotated' && (
+              <button
+                type="button"
+                className={styles.dangerBtn}
+                disabled={saving}
+                onClick={() => void handleRemove()}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* STATE A: Annotated (read-only) */}
+      {!editing && target.kind === 'annotated' && (
+        <div>
+          <div className={styles.section}>
+            <div className={styles.label}>Explanation</div>
+            {activeLinkedEntry?.explanation ? (
+              <p className={styles.value}>{activeLinkedEntry.explanation}</p>
+            ) : (
+              <p className={styles.emptyNote}>No entry linked in Personal Dictionary yet.</p>
+            )}
+          </div>
+
+          {annotation?.here && (
+            <div className={styles.section}>
+              <div className={styles.label}>Here:</div>
+              <p className={styles.value}>{annotation.here}</p>
+            </div>
+          )}
+
+          {localConflictForLemma && (
+            <div className={styles.conflictNotice}>
+              Local import conflict exists for “{localConflictForLemma.displayHeadword}”.{' '}
+              {onJumpToConflicts && (
+                <button
+                  type="button"
+                  className={styles.detailsToggle}
+                  onClick={onJumpToConflicts}
+                >
+                  Review
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className={styles.section}>
+            <button
+              type="button"
+              className={styles.detailsToggle}
+              aria-expanded={showDetails}
+              onClick={() => setShowDetails((prev) => !prev)}
+            >
+              {showDetails ? '▾' : '▸'} Details
+            </button>
+            {showDetails && (
+              <div className={styles.detailsBody}>
+                {activeLinkedEntry?.details ? (
+                  activeLinkedEntry.details
+                ) : (
+                  <em>No extra details recorded.</em>
+                )}
+              </div>
+            )}
+          </div>
+
+          {showLookup && (
+            <DictionaryLookupDrawer
+              initialTerm={lookupInitialTerm}
+              language={doc.language}
+              onInsertExplanation={handleLookupInsert}
+              onAppendDetails={handleLookupAppendDetails}
+              onClose={() => setShowLookup(false)}
+            />
+          )}
+
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              onClick={() => beginEdit()}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => setShowLookup((prev) => !prev)}
+            >
+              Import explanation from…
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STATE B: Unannotated (explicit lookup & attach only — DEC-005) */}
+      {!editing && target.kind === 'unannotated' && (
+        <div>
+          {exactCandidate ? (
+            <div className={styles.candidateCard}>
+              <div className={styles.candidateHeader}>
+                <span className={styles.label}>Explanation ({exactCandidate.entry.headword})</span>
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  disabled={saving}
+                  onClick={() => void handleAttachExisting(exactCandidate.entry.headword)}
+                >
+                  Attach
+                </button>
+              </div>
+              <p className={styles.value}>{exactCandidate.entry.explanation}</p>
+            </div>
+          ) : (
+            <p className={styles.emptyNote}>
+              Not annotated yet. No exact match in Personal Dictionary ({doc.language}).
+            </p>
+          )}
+
+          <div className={styles.picker}>
+            <label className={styles.fieldLabel} htmlFor="pop-picker">
+              Link existing headword
+            </label>
+            <input
+              id="pop-picker"
+              type="text"
+              className={styles.input}
+              value={pickerQuery}
+              onChange={(e) => setPickerQuery(e.target.value)}
+              placeholder="Search Personal Dictionary…"
+            />
+            {pickerMatches.length > 0 && (
+              <div className={styles.pickerResults}>
+                {pickerMatches.map(([key, entry]) => (
+                  <div key={key} className={styles.pickerRow}>
+                    <span className={styles.pickerInfo}>
+                      <strong>{entry.headword}</strong> — {entry.explanation}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      disabled={saving}
+                      onClick={() => void handleAttachExisting(entry.headword)}
+                    >
+                      Attach
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {showLookup && (
+            <DictionaryLookupDrawer
+              initialTerm={target.surface}
+              language={doc.language}
+              onInsertExplanation={handleLookupInsert}
+              onAppendDetails={handleLookupAppendDetails}
+              onClose={() => setShowLookup(false)}
+            />
+          )}
+
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              onClick={() =>
+                beginEdit({
+                  lemma: exactCandidate?.entry.headword ?? '',
+                  explanation: exactCandidate?.entry.explanation ?? '',
+                  details: exactCandidate?.entry.details ?? '',
+                })
+              }
+            >
+              Add note
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => setShowLookup((prev) => !prev)}
+            >
+              Import explanation from…
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

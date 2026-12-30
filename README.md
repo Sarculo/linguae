@@ -25,9 +25,9 @@ Before making any design or code change, read [AGENTS.md](./AGENTS.md) and the d
 | [docs/product-spec.md](./docs/product-spec.md) | UI terminology, user flows, reading/editing ergonomics, dictionary & sync behavior |
 | [docs/architecture.md](./docs/architecture.md) | Platform strategy, layered architecture, data models, WebDAV sync protocol, testing |
 | [docs/formats.md](./docs/formats.md) | AI import formats (`.linguae.md`, `.linguae-dict.yaml`), canonical JSON schemas, prompt template |
-| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-020`) including approved, rejected, and deferred choices |
+| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-021`) including approved, rejected, and deferred choices |
 | [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) | Current state, ordered milestones, prerequisites, and open questions |
 
 ## Project Status
 
-**M1 (Core Engine & Formats)** is complete with 29 passing unit tests. **M2 (Local-First Web App)** is next. See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) for the roadmap and local toolchain prerequisites.
+**`v0.4.0` — Pre-M5 Testable Web Release complete** (**M1**, **M2**, **M3**, and **M4** done; 43/43 tests passing). Run `npm run dev` to test locally before **M5** (Tauri v2 native packaging & Private iOS PWA). See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md).

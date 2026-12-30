@@ -1,0 +1,779 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  applyDictionaryImport,
+  createEmptyDictionaryFile,
+  DictionaryProviderRegistry,
+  downloadStarDictPack,
+  nextAnnotationId,
+  normalizeHeadwordDisplay,
+  normalizeHeadwordKey,
+  normalizeLanguageCode,
+  parseAnnotatedTextFile,
+  parseDictionaryBatchFile,
+  removeAnnotationFromMarkup,
+  resolveLocalConflict,
+  runSync,
+  StarDictProvider,
+  WebDavSyncBackend,
+  WiktionaryProvider,
+  wrapPlainTextRangeInMarkup,
+  type ConflictResolution,
+  type DictionaryEntry,
+  type DictionaryFile,
+  type LanguageCode,
+  type LocalConflict,
+  type SyncReport,
+  type TextAnnotation,
+  type TextDocument,
+  type ValidationIssue,
+} from '../../core';
+import {
+  DEFAULT_APP_SETTINGS,
+  FetchHttp,
+  IndexedDbStorage,
+  type AppSettings,
+  type PlatformHttp,
+  type PlatformStorage,
+  type StarDictCachePack,
+} from '../../platform';
+import { SAMPLE_GERMAN_LINGUAE_MD } from './sampleData';
+
+export interface TextImportOutcome {
+  ok: boolean;
+  document?: TextDocument;
+  issues: ValidationIssue[];
+  addedEntries: number;
+  detailsFilled: number;
+  unchangedEntries: number;
+  conflictsFlagged: number;
+}
+
+export interface DictImportOutcome {
+  ok: boolean;
+  language?: LanguageCode;
+  issues: ValidationIssue[];
+  addedEntries: number;
+  detailsFilled: number;
+  unchangedEntries: number;
+  conflictsFlagged: number;
+}
+
+export interface UpsertAnnotationInput {
+  textId: string;
+  annotationId?: string;
+  wrapRange?: { start: number; end: number };
+  lemma?: string;
+  explanation?: string;
+  here?: string;
+  details?: string;
+}
+
+export type SyncStatus = 'idle' | 'syncing' | 'error';
+
+export interface AppContextValue {
+  ready: boolean;
+  storage: PlatformStorage;
+  http: PlatformHttp;
+  texts: TextDocument[];
+  dictionaries: Record<LanguageCode, DictionaryFile>;
+  conflicts: LocalConflict[];
+  settings: AppSettings;
+  webdavPassword: string;
+  stardictPacks: StarDictCachePack[];
+  dictionaryRegistry: DictionaryProviderRegistry;
+  syncStatus: SyncStatus;
+  syncReport: SyncReport | null;
+  syncError: string | null;
+
+  refreshAll: () => Promise<void>;
+  createText: (input: {
+    title: string;
+    language: string;
+    bodyMarkup: string;
+    tags?: string[];
+    source?: string;
+  }) => Promise<TextDocument>;
+  saveText: (doc: TextDocument) => Promise<void>;
+  deleteText: (id: string) => Promise<void>;
+  loadSampleText: () => Promise<TextImportOutcome>;
+
+  importAnnotatedText: (raw: string, sourceLabel: string) => Promise<TextImportOutcome>;
+  importDictionaryBatch: (
+    raw: string,
+    sourceLabel: string,
+    format?: 'yaml' | 'json' | 'auto',
+  ) => Promise<DictImportOutcome>;
+
+  upsertAnnotation: (input: UpsertAnnotationInput) => Promise<{ ok: boolean; error?: string; annotationId?: string }>;
+  removeAnnotation: (textId: string, annotationId: string) => Promise<void>;
+
+  upsertDictionaryEntry: (input: {
+    language: LanguageCode;
+    headword: string;
+    explanation: string;
+    details?: string;
+    previousKey?: string;
+  }) => Promise<void>;
+  deleteDictionaryEntry: (language: LanguageCode, normalizedKey: string) => Promise<void>;
+  resolveConflict: (conflictId: string, resolution: ConflictResolution) => Promise<void>;
+
+  saveSettings: (next: AppSettings, password?: string) => Promise<void>;
+  testWebDavConnection: (
+    settingsOverride?: AppSettings,
+    passwordOverride?: string,
+  ) => Promise<{ ok: boolean; status: number; message: string }>;
+  syncNow: () => Promise<SyncReport | null>;
+
+  listRemoteStarDictPacks: () => Promise<string[]>;
+  downloadStarDict: (packName: string, language?: LanguageCode) => Promise<StarDictCachePack>;
+  removeStarDict: (packName: string) => Promise<void>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export interface AppProviderProps {
+  children: ReactNode;
+  storage?: PlatformStorage;
+  http?: PlatformHttp;
+}
+
+export function AppProvider({ children, storage: injectedStorage, http: injectedHttp }: AppProviderProps) {
+  const storage = useMemo(() => injectedStorage ?? new IndexedDbStorage(), [injectedStorage]);
+  const http = useMemo(() => injectedHttp ?? new FetchHttp(), [injectedHttp]);
+
+  const [ready, setReady] = useState(false);
+  const [texts, setTexts] = useState<TextDocument[]>([]);
+  const [dictionaries, setDictionaries] = useState<Record<LanguageCode, DictionaryFile>>({});
+  const [conflicts, setConflicts] = useState<LocalConflict[]>([]);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [webdavPassword, setWebdavPassword] = useState('');
+  const [stardictPacks, setStardictPacks] = useState<StarDictCachePack[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const refreshAll = useCallback(async () => {
+    const [nextTexts, dictList, nextConflicts, nextSettings, nextPassword, nextPacks] =
+      await Promise.all([
+        storage.listTexts(false),
+        storage.listDictionaries(),
+        storage.listConflicts(),
+        storage.getSettings(),
+        storage.getWebDavPassword(),
+        storage.listStarDictPacks(),
+      ]);
+
+    const dictMap: Record<LanguageCode, DictionaryFile> = {};
+    for (const dict of dictList) {
+      dictMap[normalizeLanguageCode(dict.language)] = dict;
+    }
+
+    setTexts(nextTexts);
+    setDictionaries(dictMap);
+    setConflicts(nextConflicts);
+    setSettings(nextSettings);
+    setWebdavPassword(nextPassword);
+    setStardictPacks(nextPacks);
+    setReady(true);
+  }, [storage]);
+
+  useEffect(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  const dictionaryRegistry = useMemo(() => {
+    const registry = new DictionaryProviderRegistry();
+    if (settings.wiktionaryEnabled) {
+      registry.register(new WiktionaryProvider(http));
+    }
+    for (const pack of stardictPacks) {
+      registry.register(new StarDictProvider(pack));
+    }
+    return registry;
+  }, [http, settings.wiktionaryEnabled, stardictPacks]);
+
+  const createText = useCallback(
+    async (input: {
+      title: string;
+      language: string;
+      bodyMarkup: string;
+      tags?: string[];
+      source?: string;
+    }): Promise<TextDocument> => {
+      const now = new Date().toISOString();
+      const doc: TextDocument = {
+        schemaVersion: 1,
+        id: crypto.randomUUID(),
+        title: input.title.trim(),
+        language: normalizeLanguageCode(input.language),
+        bodyMarkup: input.bodyMarkup,
+        annotations: {},
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      if (input.tags && input.tags.length > 0) {
+        doc.tags = input.tags;
+      }
+      if (input.source && input.source.trim().length > 0) {
+        doc.source = input.source.trim();
+      }
+      await storage.putText(doc, { markDirty: true });
+      await refreshAll();
+      return doc;
+    },
+    [storage, refreshAll],
+  );
+
+  const saveText = useCallback(
+    async (doc: TextDocument) => {
+      const updated: TextDocument = {
+        ...doc,
+        language: normalizeLanguageCode(doc.language),
+        updatedAt: new Date().toISOString(),
+      };
+      await storage.putText(updated, { markDirty: true });
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const deleteText = useCallback(
+    async (id: string) => {
+      await storage.deleteText(id);
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const importAnnotatedText = useCallback(
+    async (raw: string, sourceLabel: string): Promise<TextImportOutcome> => {
+      const now = new Date().toISOString();
+      const parsed = parseAnnotatedTextFile(raw, { now });
+      if (!parsed.ok || !parsed.document) {
+        return {
+          ok: false,
+          issues: parsed.issues,
+          addedEntries: 0,
+          detailsFilled: 0,
+          unchangedEntries: 0,
+          conflictsFlagged: 0,
+        };
+      }
+
+      const lang = parsed.document.language;
+      const existingDict =
+        (await storage.getDictionary(lang)) ?? createEmptyDictionaryFile(lang, now);
+      const mergeResult = applyDictionaryImport(existingDict, parsed.proposedDictionaryEntries, {
+        sourceLabel: sourceLabel || parsed.document.title,
+        now,
+      });
+
+      await storage.putText(parsed.document, { markDirty: true });
+      if (mergeResult.summary.added > 0 || mergeResult.summary.detailsFilled > 0) {
+        await storage.putDictionary(mergeResult.dictionary, { markDirty: true });
+      }
+      if (mergeResult.newConflicts.length > 0) {
+        await storage.addConflicts(mergeResult.newConflicts);
+      }
+
+      await refreshAll();
+      return {
+        ok: true,
+        document: parsed.document,
+        issues: parsed.issues,
+        addedEntries: mergeResult.summary.added,
+        detailsFilled: mergeResult.summary.detailsFilled,
+        unchangedEntries: mergeResult.summary.unchanged,
+        conflictsFlagged: mergeResult.summary.conflicts,
+      };
+    },
+    [storage, refreshAll],
+  );
+
+  const importDictionaryBatch = useCallback(
+    async (
+      raw: string,
+      sourceLabel: string,
+      format: 'yaml' | 'json' | 'auto' = 'auto',
+    ): Promise<DictImportOutcome> => {
+      const now = new Date().toISOString();
+      const parsed = parseDictionaryBatchFile(raw, { format });
+      if (!parsed.ok || !parsed.language) {
+        return {
+          ok: false,
+          issues: parsed.issues,
+          addedEntries: 0,
+          detailsFilled: 0,
+          unchangedEntries: 0,
+          conflictsFlagged: 0,
+        };
+      }
+
+      const existingDict =
+        (await storage.getDictionary(parsed.language)) ??
+        createEmptyDictionaryFile(parsed.language, now);
+      const mergeResult = applyDictionaryImport(existingDict, parsed.entries, {
+        sourceLabel,
+        now,
+      });
+
+      if (mergeResult.summary.added > 0 || mergeResult.summary.detailsFilled > 0) {
+        await storage.putDictionary(mergeResult.dictionary, { markDirty: true });
+      }
+      if (mergeResult.newConflicts.length > 0) {
+        await storage.addConflicts(mergeResult.newConflicts);
+      }
+
+      await refreshAll();
+      return {
+        ok: true,
+        language: parsed.language,
+        issues: parsed.issues,
+        addedEntries: mergeResult.summary.added,
+        detailsFilled: mergeResult.summary.detailsFilled,
+        unchangedEntries: mergeResult.summary.unchanged,
+        conflictsFlagged: mergeResult.summary.conflicts,
+      };
+    },
+    [storage, refreshAll],
+  );
+
+  const loadSampleText = useCallback(async () => {
+    return importAnnotatedText(SAMPLE_GERMAN_LINGUAE_MD, 'sample-der-spaziergang.linguae.md');
+  }, [importAnnotatedText]);
+
+  const upsertAnnotation = useCallback(
+    async (
+      input: UpsertAnnotationInput,
+    ): Promise<{ ok: boolean; error?: string; annotationId?: string }> => {
+      const doc = await storage.getText(input.textId);
+      if (!doc) {
+        return { ok: false, error: 'Text not found.' };
+      }
+
+      const now = new Date().toISOString();
+      let annotationId = input.annotationId;
+      let nextBodyMarkup = doc.bodyMarkup;
+
+      if (!annotationId) {
+        if (!input.wrapRange) {
+          return { ok: false, error: 'No text range selected for new annotation.' };
+        }
+        annotationId = nextAnnotationId(doc.annotations);
+        const wrapped = wrapPlainTextRangeInMarkup(
+          doc.bodyMarkup,
+          input.wrapRange.start,
+          input.wrapRange.end,
+          annotationId,
+        );
+        if (!wrapped.ok) {
+          return { ok: false, error: wrapped.error };
+        }
+        nextBodyMarkup = wrapped.bodyMarkup;
+      }
+
+      const rawLemma = input.lemma?.trim();
+      const lemmaKey = rawLemma ? normalizeHeadwordKey(rawLemma, doc.language) : undefined;
+      const here = input.here?.trim();
+      const prevAnn = doc.annotations[annotationId];
+
+      const nextAnnotation: TextAnnotation = {
+        createdAt: prevAnn?.createdAt ?? now,
+        updatedAt: now,
+      };
+      if (lemmaKey) {
+        nextAnnotation.lemma = lemmaKey;
+      }
+      if (here) {
+        nextAnnotation.here = here;
+      }
+
+      await storage.putText(
+        {
+          ...doc,
+          bodyMarkup: nextBodyMarkup,
+          annotations: {
+            ...doc.annotations,
+            [annotationId]: nextAnnotation,
+          },
+          updatedAt: now,
+        },
+        { markDirty: true },
+      );
+
+      // Update Personal Dictionary entry when lemma is linked and explanation/details are provided
+      if (rawLemma && lemmaKey) {
+        const explanation = input.explanation?.trim();
+        const details = input.details?.trim();
+        const existingDict =
+          (await storage.getDictionary(doc.language)) ??
+          createEmptyDictionaryFile(doc.language, now);
+        const existingEntry = existingDict.entries[lemmaKey];
+        const shouldWrite =
+          explanation !== undefined || details !== undefined || existingEntry === undefined;
+
+        if (shouldWrite) {
+          const nextExplanation =
+            explanation !== undefined ? explanation : (existingEntry?.explanation ?? '');
+          if (nextExplanation.length > 0 || existingEntry !== undefined) {
+            const nextEntry: DictionaryEntry = {
+              headword: existingEntry?.headword ?? normalizeHeadwordDisplay(rawLemma),
+              explanation: nextExplanation,
+              createdAt: existingEntry?.createdAt ?? now,
+              updatedAt: now,
+              deletedAt: null,
+            };
+            const mergedDetails =
+              details !== undefined ? details : existingEntry?.details;
+            if (mergedDetails && mergedDetails.trim().length > 0) {
+              nextEntry.details = mergedDetails.trim();
+            }
+
+            await storage.putDictionary(
+              {
+                ...existingDict,
+                entries: {
+                  ...existingDict.entries,
+                  [lemmaKey]: nextEntry,
+                },
+                updatedAt: now,
+              },
+              { markDirty: true },
+            );
+          }
+        }
+      }
+
+      await refreshAll();
+      return { ok: true, annotationId };
+    },
+    [storage, refreshAll],
+  );
+
+  const removeAnnotation = useCallback(
+    async (textId: string, annotationId: string) => {
+      const doc = await storage.getText(textId);
+      if (!doc) {
+        return;
+      }
+      const nextAnnotations = { ...doc.annotations };
+      delete nextAnnotations[annotationId];
+      const nextBodyMarkup = removeAnnotationFromMarkup(doc.bodyMarkup, annotationId);
+      await storage.putText(
+        {
+          ...doc,
+          bodyMarkup: nextBodyMarkup,
+          annotations: nextAnnotations,
+          updatedAt: new Date().toISOString(),
+        },
+        { markDirty: true },
+      );
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const upsertDictionaryEntry = useCallback(
+    async (input: {
+      language: LanguageCode;
+      headword: string;
+      explanation: string;
+      details?: string;
+      previousKey?: string;
+    }) => {
+      const lang = normalizeLanguageCode(input.language);
+      const displayHeadword = normalizeHeadwordDisplay(input.headword);
+      const key = normalizeHeadwordKey(displayHeadword, lang);
+      if (!displayHeadword || !lang) {
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const existingDict =
+        (await storage.getDictionary(lang)) ?? createEmptyDictionaryFile(lang, now);
+      const prevEntry =
+        (input.previousKey ? existingDict.entries[input.previousKey] : undefined) ??
+        existingDict.entries[key];
+
+      const nextEntries = { ...existingDict.entries };
+      if (input.previousKey && input.previousKey !== key && nextEntries[input.previousKey]) {
+        nextEntries[input.previousKey] = {
+          ...nextEntries[input.previousKey]!,
+          updatedAt: now,
+          deletedAt: now,
+        };
+      }
+
+      const entry: DictionaryEntry = {
+        headword: displayHeadword,
+        explanation: input.explanation.trim(),
+        createdAt: prevEntry?.createdAt ?? now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      const trimmedDetails = input.details?.trim();
+      if (trimmedDetails) {
+        entry.details = trimmedDetails;
+      }
+      nextEntries[key] = entry;
+
+      await storage.putDictionary(
+        {
+          ...existingDict,
+          entries: nextEntries,
+          updatedAt: now,
+        },
+        { markDirty: true },
+      );
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const deleteDictionaryEntry = useCallback(
+    async (language: LanguageCode, normalizedKey: string) => {
+      const lang = normalizeLanguageCode(language);
+      const existingDict = await storage.getDictionary(lang);
+      if (!existingDict) {
+        return;
+      }
+      const target = existingDict.entries[normalizedKey];
+      if (!target) {
+        return;
+      }
+      const now = new Date().toISOString();
+      await storage.putDictionary(
+        {
+          ...existingDict,
+          entries: {
+            ...existingDict.entries,
+            [normalizedKey]: {
+              ...target,
+              updatedAt: now,
+              deletedAt: now,
+            },
+          },
+          updatedAt: now,
+        },
+        { markDirty: true },
+      );
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const resolveConflictAction = useCallback(
+    async (conflictId: string, resolution: ConflictResolution) => {
+      const currentConflicts = await storage.listConflicts();
+      const target = currentConflicts.find((c) => c.id === conflictId);
+      if (!target) {
+        return;
+      }
+      const now = new Date().toISOString();
+      const existingDict =
+        (await storage.getDictionary(target.language)) ??
+        createEmptyDictionaryFile(target.language, now);
+      const result = resolveLocalConflict(
+        existingDict,
+        currentConflicts,
+        conflictId,
+        resolution,
+        now,
+      );
+
+      if (resolution.action !== 'keep_current') {
+        await storage.putDictionary(result.dictionary, { markDirty: true });
+      }
+      await storage.replaceConflicts(result.conflicts);
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const saveSettings = useCallback(
+    async (next: AppSettings, password?: string) => {
+      await storage.putSettings(next);
+      if (password !== undefined) {
+        await storage.setWebDavPassword(password);
+      }
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const makeBackend = useCallback(
+    (cfg: AppSettings, pwd: string) => {
+      return new WebDavSyncBackend(http, {
+        baseUrl: cfg.webdavUrl,
+        rootPath: cfg.webdavRoot,
+        stardictFolder: cfg.stardictFolder,
+        username: cfg.webdavUsername,
+        password: pwd,
+      });
+    },
+    [http],
+  );
+
+  const testWebDavConnection = useCallback(
+    async (settingsOverride?: AppSettings, passwordOverride?: string) => {
+      const cfg = settingsOverride ?? (await storage.getSettings());
+      const pwd = passwordOverride ?? (await storage.getWebDavPassword());
+      if (!cfg.webdavUrl.trim()) {
+        return { ok: false, status: 0, message: 'Enter a WebDAV server URL first.' };
+      }
+      const backend = makeBackend(cfg, pwd);
+      return backend.testConnection();
+    },
+    [makeBackend, storage],
+  );
+
+  const syncNow = useCallback(async (): Promise<SyncReport | null> => {
+    const cfg = await storage.getSettings();
+    const pwd = await storage.getWebDavPassword();
+    if (!cfg.webdavUrl.trim()) {
+      setSyncError('Configure a WebDAV server URL in Settings before syncing.');
+      setSyncStatus('error');
+      return null;
+    }
+
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const backend = makeBackend(cfg, pwd);
+      const report = await runSync(storage, backend);
+      setSyncReport(report);
+      await storage.putSettings({ ...cfg, lastSyncedAt: report.syncedAt });
+      if (report.errors.length > 0) {
+        setSyncError(report.errors.join(' '));
+        setSyncStatus('error');
+      } else {
+        setSyncStatus('idle');
+      }
+      await refreshAll();
+      return report;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSyncError(msg);
+      setSyncStatus('error');
+      return null;
+    }
+  }, [makeBackend, refreshAll, storage]);
+
+  const listRemoteStarDictPacks = useCallback(async () => {
+    const cfg = await storage.getSettings();
+    const pwd = await storage.getWebDavPassword();
+    if (!cfg.webdavUrl.trim()) {
+      throw new Error('Configure a WebDAV server URL first.');
+    }
+    const backend = makeBackend(cfg, pwd);
+    return backend.listStarDictPackNames();
+  }, [makeBackend, storage]);
+
+  const downloadStarDict = useCallback(
+    async (packName: string, language?: LanguageCode) => {
+      const cfg = await storage.getSettings();
+      const pwd = await storage.getWebDavPassword();
+      const backend = makeBackend(cfg, pwd);
+      const pack = await downloadStarDictPack(backend, storage, packName, language);
+      await refreshAll();
+      return pack;
+    },
+    [makeBackend, refreshAll, storage],
+  );
+
+  const removeStarDict = useCallback(
+    async (packName: string) => {
+      await storage.deleteStarDictPack(packName);
+      await refreshAll();
+    },
+    [refreshAll, storage],
+  );
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      ready,
+      storage,
+      http,
+      texts,
+      dictionaries,
+      conflicts,
+      settings,
+      webdavPassword,
+      stardictPacks,
+      dictionaryRegistry,
+      syncStatus,
+      syncReport,
+      syncError,
+      refreshAll,
+      createText,
+      saveText,
+      deleteText,
+      loadSampleText,
+      importAnnotatedText,
+      importDictionaryBatch,
+      upsertAnnotation,
+      removeAnnotation,
+      upsertDictionaryEntry,
+      deleteDictionaryEntry,
+      resolveConflict: resolveConflictAction,
+      saveSettings,
+      testWebDavConnection,
+      syncNow,
+      listRemoteStarDictPacks,
+      downloadStarDict,
+      removeStarDict,
+    }),
+    [
+      ready,
+      storage,
+      http,
+      texts,
+      dictionaries,
+      conflicts,
+      settings,
+      webdavPassword,
+      stardictPacks,
+      dictionaryRegistry,
+      syncStatus,
+      syncReport,
+      syncError,
+      refreshAll,
+      createText,
+      saveText,
+      deleteText,
+      loadSampleText,
+      importAnnotatedText,
+      importDictionaryBatch,
+      upsertAnnotation,
+      removeAnnotation,
+      upsertDictionaryEntry,
+      deleteDictionaryEntry,
+      resolveConflictAction,
+      saveSettings,
+      testWebDavConnection,
+      syncNow,
+      listRemoteStarDictPacks,
+      downloadStarDict,
+      removeStarDict,
+    ],
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error('useApp must be used inside <AppProvider>');
+  }
+  return ctx;
+}

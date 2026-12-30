@@ -4,3 +4,4 @@ export * from './markup';
 export * from './tokenizer';
 export * from './importers';
 export * from './merge';
+export * from './sync';

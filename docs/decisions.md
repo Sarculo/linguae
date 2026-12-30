@@ -222,3 +222,19 @@ This file records every significant product and technical decision — **Approve
   - Standardize local tooling on **Node.js 22 LTS** (`v22.24.0` installed).
 - **Alternatives Considered:** Custom hand-rolled YAML parser (fragile for multiline `|` scalars); Jest (slower and heavier than Vitest alongside Vite).
 - **Consequences:** Fast, deterministic unit tests; strict compile-time safety across all canonical models and parsers.
+
+---
+
+### `DEC-021` — M2–M4 Web Release Stack (`IndexedDB`, Pure-TS WebDAV XML, `fflate`, Wiktionary REST v1, `jsdom` Contract Tests)
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** Delivering a testable pre-M5 web release (`v0.4.0`) across M2 (Local-First Web App), M3 (WebDAV Sync), and M4 (Dictionary Supplements) required lightweight browser-native and Node-testable implementations while preserving strict `src/core/` purity.
+- **Decision:**
+  - **Local web storage**: Use native **IndexedDB** (`linguae_v1`) with dedicated isolated stores (`texts`, `dictionaries`, `local_conflicts`, `sync_meta`, `stardict_cache`, `settings`), plus a `MemoryStorage` adapter for Vitest tests.
+  - **WebDAV XML parsing**: Implement a **pure TypeScript** `<multistatus>` parser (`src/core/sync/webdavXml.ts`) supporting arbitrary namespace prefixes (`D:`, `d:`, or unprefixed) with zero DOM dependency.
+  - **StarDict decompression**: Use **`fflate`** (`^0.8.2`) for pure-TS `.dict.dz` / `.idx.gz` gzip decompression inside `StarDictReader`.
+  - **Wiktionary endpoint**: Use the **Wiktionary REST v1** definitions API (`https://en.wiktionary.org/api/rest_v1/page/definition/{term}`) with lowercase fallback on 404 (resolving Open Question #4).
+  - **UI contract tests**: Use **`jsdom`** + **Testing Library** (`@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`) scoped via `// @vitest-environment jsdom` so core tests remain strictly Node-pure.
+  - **UI styling**: CSS Modules with custom properties design tokens (`src/ui/styles/tokens.css`), paper reading palette, serif reading typography, zero heavy UI kit.
+- **Alternatives Considered:** `DOMParser` inside `src/core/` (breaks Node test purity); `dexie` wrapper (unnecessary extra dependency for 6 simple object stores); heavy component libraries (bloat).
+- **Consequences:** Single clean `src/core/` bundle works unchanged across browser/PWA, Node Vitest, and upcoming M5 Tauri v2 shell.

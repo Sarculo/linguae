@@ -1,30 +1,30 @@
 # Status & Roadmap — `linguae`
 
 **Last Updated:** 2026-12-30
-**Current Phase:** M1 Complete — Ready for M2 (Local-First Web App)
+**Current Phase:** Pre-M5 Testable Web Release (`v0.4.0`) — **M1, M2, M3, M4 Complete** (paused for user review before M5)
 
 ## 1. Current Status
 
 ### Completed
 - Product discovery and architecture alignment with the user.
-- Project directory initialized at `/root/.gemini/antigravity/scratch/linguae` with Git on branch `main`.
-- Complete documentation suite authored for long-term agent consistency:
+- Project directory initialized at `/root/.gemini/antigravity/scratch/linguae` with Git on branch `main`, pushed to `https://github.com/Sarculo/linguae` (`PRIVATE`).
+- Complete documentation suite maintained in sync with code:
   - [AGENTS.md](../AGENTS.md)
   - [README.md](../README.md)
   - [vision.md](./vision.md)
   - [product-spec.md](./product-spec.md)
   - [architecture.md](./architecture.md)
   - [formats.md](./formats.md)
-  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-020`)
+  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-021`)
   - [status-and-roadmap.md](./status-and-roadmap.md)
-- **M1 — Core Engine & Formats** implemented and verified:
-  - Vite + React + TypeScript + Vitest scaffold (`package.json`, `tsconfig.json`, `vite.config.ts`, minimal placeholder app shell).
-  - Pure TypeScript domain engine under `src/core/` (`models/`, `dictionary/`, `markup/`, `tokenizer/`, `importers/`, `merge/`).
-  - Verified with `npm run typecheck`, `npm test` (5 test files, 29 tests passing), `npm run build`, and purity check confirming zero React/Tauri imports inside `src/core/`.
+- **M1 — Core Engine & Formats** (`src/core/`): models, normalizer, `{{surface|id}}` parser/serializer/validator/editor, script-general tokenizer, `.linguae.md` & `.linguae-dict.yaml`/`.json` importers, safe-import + local-only conflict engine, entry-level sync merge.
+- **M2 — Local-First Web App** (`src/platform/`, `src/ui/`): IndexedDB (`linguae_v1`) & `MemoryStorage` adapters, CSS Modules paper theme, `LibraryView`, `ReaderView` (pure clean default, highlight toggle `OFF`, `Edit text` entrance), `FloatingPopover` (read-only default, `Explanation`, `Here:`, collapsible `Details`, `Edit`, `Import explanation from…`, unannotated explicit-only `Attach`), `TextEditorView`, `DictionaryView`, `ConflictsView`, `ImportView`, sample German fixture loader.
+- **M3 — WebDAV Sync** (`src/core/sync/`, `SettingsView`): `SyncBackend` interface, pure-TS namespace-agnostic WebDAV XML `<multistatus>` parser, `WebDavSyncBackend` over `PlatformHttp`, `runSync` (per-text ETag + conflict-copy preservation, entry-level dictionary merge with tombstones, strict exclusion of `LocalConflict` records & credentials).
+- **M4 — Dictionary Supplements** (`src/core/dictionary/`, `DictionaryLookupDrawer`): `DictionaryProviderRegistry`, `WiktionaryProvider` (REST v1 API), pure-TS `StarDictReader` (`.ifo`, `.idx`/`.idx.gz`, `.dict`/`.dict.dz` via `fflate`) & `StarDictProvider` cached from WebDAV `<webdav-root>/stardict/`, wired into **`Import explanation from…`**.
+- **Verified:** `npm run typecheck` (0 errors), `npm test` (**9 test files, 43 tests passing**, including UI contract tests), `npm run build` (clean bundle), and pure-core check (zero React/DOM/Tauri imports inside `src/core/`).
 
-### Not Started
-- M2 UI views & IndexedDB adapter (`LibraryView`, `ReaderView`, `FloatingPopover`, `TextEditorView`, `DictionaryView`, `ConflictsView`, `ImportView`).
-- M3 WebDAV sync, M4 dictionary supplements, M5 Tauri v2 backend & private iOS PWA packaging.
+### Next (Paused for User Verification)
+- **M5 — Tauri v2 Native Packaging & Private iOS PWA** (`src-tauri/` Rust backend for Win/macOS/Android, `vite-plugin-pwa` offline Service Worker + `docs/pwa-hosting.md` for iPhone).
 
 ## 2. Environment Prerequisites (Before Starting M1 / M5)
 
@@ -46,33 +46,20 @@ As of 2026-12-30:
   - `dictionary/normalize.ts` — headword normalization.
 - **Exit criterion**: Met — all 29 Vitest tests pass with fixtures covering German separable verbs, French `ne ... pas`, escaped braces, malformed inputs, CRLF handling, and local-only conflict guarantees.
 
-### M2 — Local-First Web App (Reader + Personal Dictionary)
-- Implement `src/platform/web/` IndexedDB adapter (keeping `local_conflicts` strictly separate from syncable stores).
-- Implement CSS Modules + design tokens tuned for clean, distraction-free reading.
-- Build views:
-  - `LibraryView` (list, filter by language, search, create/delete/open).
-  - `ReaderView` (pure clean reading default, optional highlight toggle defaulted `OFF`, **`Edit text`** entrance).
-  - `FloatingPopover` (read-only default, **`Explanation`**, **`Here:`**, **`Details`** disclosure, explicit **`Edit`** button, unannotated lookup + manual headword picker + explicit attach).
-  - `TextEditorView` (direct `bodyMarkup` editor with live validation).
-  - `DictionaryView` (language-scoped list/search, **`Explanation`** + **`Details`** shown directly, add/edit/delete).
-  - `ConflictsView` (local-only conflicts: Keep current / Use incoming / Merge manually).
-  - `ImportView` (import `.linguae.md` and `.linguae-dict.yaml`/`.json` with structured summary report).
-- **Exit criterion**: Full end-to-end manual and AI-import workflow works offline in the browser, with UI contract tests verifying exact labels (`Explanation`, `Here:`, `Details`, `Edit`, `Import explanation from…`, `Edit text`) and confirming `"default"` / `"contextual"` never appear in UI text.
+### M2 — Local-First Web App (Reader + Personal Dictionary) (**Complete**)
+- IndexedDB (`linguae_v1`) and `MemoryStorage` adapters keeping `local_conflicts` strictly separate from syncable stores.
+- All 7 views + `FloatingPopover` + CSS Modules design tokens + sample German story loader.
+- **Exit criterion**: Met — UI contract tests in `tests/ui/contracts.test.tsx` verify exact labels (`Explanation`, `Here:`, `Details`, `Edit`, `Import explanation from…`, `Edit text`), pure clean reading default (`OFF`), explicit-only attach, and zero occurrences of `"default"` / `"contextual"` in rendered UI text.
 
-### M3 — WebDAV Sync
-- Define `SyncBackend` interface and implement `WebDavSyncBackend`.
-- Implement per-text ETag/hash sync with backup conflict-copy preservation on concurrent edits.
-- Implement entry-level merge for `dictionaries/<lang>.json` with tombstones.
-- Build `SettingsView` (WebDAV URL/root/credentials, manual **Sync now**, status/errors, local-only conflict disclaimer).
-- Add tests asserting `LocalConflict` records are **never** serialized or pushed to WebDAV.
-- **Exit criterion**: Two simulated/real clients stay in sync via WebDAV without data loss or leaking local-only conflicts.
+### M3 — WebDAV Sync (**Complete**)
+- `SyncBackend` interface, pure-TS XML `<multistatus>` parser, `WebDavSyncBackend`, and `runSync` orchestrator with conflict-copy preservation and entry-level dictionary merge.
+- `SettingsView` with WebDAV config, **Test connection**, **Sync now**, and local-only conflict disclaimer.
+- **Exit criterion**: Met — `tests/core/sync.test.ts` verifies two-device merge, conflict-copy preservation, schema version guard, and asserts `LocalConflict` records never appear in any outbound HTTP body.
 
-### M4 — Dictionary Supplements
-- Implement `DictionaryProvider` registry in `src/core/dictionary/`.
-- Implement **Wiktionary Online API** provider.
-- Implement **StarDict** provider reading `.ifo`/`.idx`/`.dict.dz` from `<webdav-root>/stardict/` and caching locally (with storage management in `SettingsView`).
-- Wire **`Import explanation from…`** in popover edit mode, popover quick action, and Personal Dictionary edit mode.
-- **Exit criterion**: User can look up terms via Wiktionary (online) or cached StarDict (offline) and insert selected definitions into **`Explanation`** / **`Details`**.
+### M4 — Dictionary Supplements (**Complete**)
+- `DictionaryProviderRegistry`, `WiktionaryProvider` (REST v1 API), pure-TS `StarDictReader` (`.ifo`, `.idx`/`.idx.gz`, `.dict`/`.dz` via `fflate`), and `StarDictProvider` cached from WebDAV `<webdav-root>/stardict/`.
+- Wired into **`Import explanation from…`** via `DictionaryLookupDrawer` in popover quick action, popover Edit mode, and Personal Dictionary Edit mode.
+- **Exit criterion**: Met — `tests/core/dictionaryProviders.test.ts` verifies Wiktionary REST v1 parsing/HTML stripping/fallback, synthetic gzip `.dict.dz` StarDict reading, and registry error isolation.
 
 ### M5 — Tauri v2 Native Packaging & Private iOS PWA
 - Add `src-tauri/` Rust backend implementing `PlatformStorage`, `PlatformHttp` (zero-CORS WebDAV), `SecureCredentialStore`, and native StarDict indexing/decompression.
@@ -86,6 +73,6 @@ As of 2026-12-30:
 1. **WebDAV server details (M3 / M5)**: Is the user's existing WebDAV server already over HTTPS, and can it serve static files for the iPhone PWA on the same origin?
 2. **YAML parser choice (M1 — Resolved by `DEC-020`)**: Selected the `yaml` npm package (`^2.7.0`).
 3. **German / case-sensitive homographs (M1–M2)**: Confirm whether case-insensitive normalized keys (with multiple senses inside `details` if needed) are sufficient, or if any language needs case-preserving keys.
-4. **Wiktionary endpoint specifics (M4)**: Choose between Wiktionary REST v1 definitions endpoint vs. Action API wikitext parsing for best multi-language Indo-European coverage.
+4. **Wiktionary endpoint specifics (M4 — Resolved by `DEC-021`)**: Using Wiktionary REST v1 definitions endpoint (`https://en.wiktionary.org/api/rest_v1/page/definition/{term}`) with lowercase fallback on 404.
 5. **StarDict memory budget on iOS Safari (M4–M5)**: Verify maximum practical `.idx`/`.dict.dz` size in JS/WASM on iOS PWA and consider chunked OPFS range reads if large dictionaries are used.
 6. **Optional lightweight lemmatizer (Post-M2, `DEC-018`)**: Revisit only if user later wants tiny per-language wordform→lemma tables; do not block any core milestone on it.
