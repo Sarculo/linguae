@@ -82,6 +82,11 @@ jobs:
             target/release/bundle/**/*.dmg
             target/release/bundle/**/*.AppImage
             target/release/bundle/**/*.deb
+            src-tauri/target/release/bundle/**/*.exe
+            src-tauri/target/release/bundle/**/*.msi
+            src-tauri/target/release/bundle/**/*.dmg
+            src-tauri/target/release/bundle/**/*.AppImage
+            src-tauri/target/release/bundle/**/*.deb
 
   build-tauri-android:
     name: Tauri Android APK
@@ -128,3 +133,32 @@ jobs:
         with:
           name: linguae-pwa-dist
           path: linguae-pwa-dist.tar.gz
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-tui-desktop, build-tauri-desktop, build-tauri-android, build-pwa]
+    if: always() && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: release-assets
+      - name: Flatten release assets
+        run: |
+          mkdir -p flat-assets
+          find release-assets -type f -exec cp {} flat-assets/ \;
+          ls -lh flat-assets
+      - name: Create GitHub Release and upload assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$(ls -A flat-assets)" ]; then
+            echo "No build artifacts produced; skipping release creation."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "linguae $GITHUB_REF_NAME" \
+            --generate-notes \
+            flat-assets/*
