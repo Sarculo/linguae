@@ -1,0 +1,210 @@
+# Decision Log (ADRs) — `linguae`
+
+This file records every significant product and technical decision — **Approved**, **Rejected**, and **Deferred** — so that future contributors and AI agents never accidentally undo intentional constraints or re-propose rejected features.
+
+**Rules:**
+- Never delete entries, especially `Rejected` ones.
+- To change an existing decision, mark the old entry `Superseded by DEC-XXX` and append a new entry referencing it.
+
+---
+
+### `DEC-001` — Two-Pillar Scope (Personal Dictionary + Annotated Texts)
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** The user wants making notes for language learning — especially looking up words while reading — to be as easy as possible, without bloated app features.
+- **Decision:** Structure the app around exactly two core pillars: **(1) Annotated Texts** with fast click-to-lookup, and **(2) a Personal Dictionary** acting as durable word/expression storage.
+- **Alternatives Considered:** General-purpose note-taking workspace (Notion/Obsidian-style blocks, canvases, journals).
+- **Consequences:** All navigation, schemas, and roadmap items center on these two pillars.
+
+---
+
+### `DEC-002` — Flashcards / Spaced Repetition (SRS)
+- **Status:** Rejected
+- **Date:** 2026-12-30
+- **Context:** Personal vocabulary apps often bundle Anki-like SRS review queues.
+- **Decision:** **Do not build** flashcards, SRS scheduling, review queues, or streak gamification. The user explicitly stated they want Personal Dictionary storage only, not flashcards.
+- **Alternatives Considered:** Built-in SM-2 / FSRS flashcard deck.
+- **Consequences:** No review metadata (`due`, `interval`, `ease`) in `DictionaryEntry`. Keeps UX and sync simple.
+
+---
+
+### `DEC-003` — Built-In AI Chat / In-App LLM Auto-Annotation
+- **Status:** Rejected
+- **Date:** 2026-12-30
+- **Context:** The user wants AI agents to produce complete annotated texts and vocabulary lists, which could be implemented either inside the app (API keys, chat pane) or externally via import formats.
+- **Decision:** Keep AI authoring **external** to the app. **Do not build** an in-app AI chat, tutor, or LLM API integration.
+- **Alternatives Considered:** Embedding an LLM API client directly inside `linguae`.
+- **Consequences:** Zero API key management, zero runtime LLM costs, works with any AI agent via [formats.md](./formats.md).
+
+---
+
+### `DEC-004` — Dictionary-First Auto-Lookup Reader
+- **Status:** Rejected
+- **Date:** 2026-12-30
+- **Context:** Apps like LingQ or Yomitan turn reading into continuous dictionary lookups with every word color-coded by status.
+- **Decision:** **Do not make** `linguae` a dictionary-first reading app. Annotations are primarily written manually by the user or imported from AI agents; dictionaries are small, on-demand supplements.
+- **Alternatives Considered:** Automatic word-status highlighting and always-on dictionary hover panes.
+- **Consequences:** Keeps UI calm and manual; dictionary providers stay cleanly behind `DictionaryProvider`.
+
+---
+
+### `DEC-005` — Explicit-Only Annotation Attachment
+- **Status:** Approved (Rejected: auto-attaching existing dictionary words)
+- **Date:** 2026-12-30
+- **Context:** When a word already exists in the Personal Dictionary, the app could either attach it automatically wherever it appears in any text, or only suggest/attach on explicit user action.
+- **Decision:** **Never auto-attach** Personal Dictionary entries to words in a text. Annotations exist only where explicitly created or imported. Clicking an unannotated word looks up exact (and optional lemmatized) dictionary matches and lets the user **explicitly attach**.
+- **Alternatives Considered:** Auto-linking every matching token across all texts.
+- **Consequences:** Prevents noisy false-positive links and honors the user's rule that only needed words are annotated.
+
+---
+
+### `DEC-006` — Language-Scoped Personal Dictionaries
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** Identical spellings mean different things across languages (e.g., English `gift` vs. German `Gift`).
+- **Decision:** Partition Personal Dictionary entries strictly by lowercase language code (`dictionaries/<lang>.json`).
+- **Alternatives Considered:** Single global dictionary across all languages.
+- **Consequences:** Every text, annotation lookup, dictionary view, and import batch carries an explicit `language`.
+
+---
+
+### `DEC-007` — Span-to-Lemma Linking with Inflection Notes in Contextual Field
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** Indo-European languages rely heavily on inflections (*went* → *go*, *ging* → *gehen*) and multi-word/separable expressions (*auf die Nerven gehen*, *fängt … an*).
+- **Decision:** Each annotation attaches to a span (single word, multi-word phrase, or discontiguous multi-span via shared ID) and optionally links to a dictionary headword (`lemma`). Explanations of *how and why* the word is inflected belong in the contextual (`here`) field.
+- **Alternatives Considered:** Storing separate dictionary entries for every inflected form.
+- **Consequences:** Dictionary stays compact and reusable; inflection guidance stays accurate per sentence.
+
+---
+
+### `DEC-008` — UI Terminology: `Explanation`, `Here:`, `Details`
+- **Status:** Approved (Rejected: displaying `"default"` / `"contextual"` in UI)
+- **Date:** 2026-12-30
+- **Context:** Internal discussion used `"default"` and `"contextual"` to describe the two explanation layers, which feels too technical/clunky in the reading interface.
+- **Decision:** Never show `"default"` or `"contextual"` in the UI. Always label:
+  - Dictionary meaning → **`Explanation`**
+  - Occurrence-specific meaning → **`Here:`**
+  - Extended dictionary metadata → **`Details`**
+- **Alternatives Considered:** Showing `"Default"` and `"Contextual"` headings.
+- **Consequences:** Enforceable UI copy invariant across components and tests.
+
+---
+
+### `DEC-009` — Pure Clean Reading by Default + Optional Highlight Toggle
+- **Status:** Approved (Rejected: always-on highlights/underlines)
+- **Date:** 2026-12-30
+- **Context:** Visual markers on annotated words can distract from natural reading, though sometimes a learner wants to see what already has a note.
+- **Decision:** Reading mode renders **pure clean text** with zero visual indicators on annotated spans by default. Provide an **optional highlight toggle** that defaults to **`OFF`**.
+- **Alternatives Considered:** Always-on soft underlines or color-coded highlights.
+- **Consequences:** Reading feels like reading an unannotated book; toggle state persists cleanly in preferences.
+
+---
+
+### `DEC-010` — Read-Only Floating Popover, Explicit `Edit`, Progressive `Details`
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** Clicking words should feel instant and accidental edits should be impossible; quick lookup shouldn't be buried in metadata.
+- **Decision:**
+  - Clicking a word opens a **floating popover** in **read-only mode**.
+  - Quick-click view shows only the word/headword, **`Explanation`**, **`Here:`**, a **`Details`** trigger, an explicit **`Edit`** button, and a quick **`Import explanation from…`** button.
+  - Opening the **Personal Dictionary** directly displays **`Explanation`** and **`Details`** together.
+  - All extra fields (IPA, POS, examples, morphology, tags, notes) belong in **`Details`**.
+- **Alternatives Considered:** Always-editable inline inputs in the popover; full metadata dump inside the popover; bottom-sheet-only mobile layout.
+- **Consequences:** Fast scanning during reading, safe editing only when intended, clean Personal Dictionary view.
+
+---
+
+### `DEC-011` — Dedicated `Edit text` Mode
+- **Status:** Approved (Rejected: live WYSIWYG editing while reading)
+- **Date:** 2026-12-30
+- **Context:** The user expects occasional text edits (fixing typos, adding paragraphs), not frequent editing while reading.
+- **Decision:** Keep reading mode strictly non-editable and provide a dedicated **`Edit text`** entrance that opens the canonical `bodyMarkup` (`{{surface|id}}`) editor with validation.
+- **Alternatives Considered:** Live `contentEditable` WYSIWYG editor trying to track span boundaries on every keystroke.
+- **Consequences:** Dramatically simpler, bug-free anchoring and clean separation between reading and editing.
+
+---
+
+### `DEC-012` — `{{surface|id}}` + YAML Annotations Format
+- **Status:** Approved (Rejected: character-offset JSON anchoring)
+- **Date:** 2026-12-30
+- **Context:** LLMs routinely make off-by-one mistakes when computing character offsets, and character offsets break easily on text edits.
+- **Decision:** Use the `.linguae.md` format (YAML frontmatter + `{{surface|id}}` inline markers + `---annotations---` YAML mapping) for AI import, and store `TextDocument.bodyMarkup` directly in `{{surface|id}}` syntax internally. Repeated IDs support discontiguous phrases (`{{fängt|2}} ... {{an|2}}`).
+- **Alternatives Considered:** JSON with `{ start, end }` character offsets; pure inline annotations without reusable IDs.
+- **Consequences:** Human-readable, LLM-friendly, immune to offset drift, native support for split phrases.
+
+---
+
+### `DEC-013` — AI-Writable Personal Dictionary via Batch Import
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** The user wants AI agents to be able to write vocabulary lists to learn directly into the Personal Dictionary, not only via annotated texts.
+- **Decision:** Support importing `.linguae-dict.yaml` and `.linguae-dict.json` batch files directly into a language's Personal Dictionary using the exact same merge/conflict engine as `.linguae.md`.
+- **Alternatives Considered:** Requiring AI agents to wrap standalone words in dummy texts.
+- **Consequences:** Single unified merge engine in `src/core/merge/`.
+
+---
+
+### `DEC-014` — Auto-Add Missing Entries + Local-Only Import Conflicts
+- **Status:** Approved (Rejected: silently overwriting existing entries; Rejected: syncing unresolved conflicts to WebDAV)
+- **Date:** 2026-12-30
+- **Context:** Importing AI-authored texts or word lists may include definitions for words already in the user's carefully edited Personal Dictionary.
+- **Decision:** Automatically add **missing** dictionary entries. If an incoming `explanation` differs from an existing entry, **never overwrite** it — record a **`LocalConflict`** displayed **only on that local device**, and **never sync unresolved conflicts to WebDAV**.
+- **Alternatives Considered:** Silent overwrite; auto-appending conflicting definitions; syncing conflict queues across devices.
+- **Consequences:** User's hand-edited entries are always protected; WebDAV files stay clean and free of transient import noise.
+
+---
+
+### `DEC-015` — Pluggable `DictionaryProvider` (Wiktionary API + WebDAV StarDict)
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** The user likes Wiktionary, wants StarDict files read from a designated WebDAV folder, and wants an extensible interface without turning the app into a dictionary-heavy reader.
+- **Decision:** Define a clean `DictionaryProvider` interface in `src/core/dictionary/` with two planned built-in providers: (1) **Wiktionary Online API** and (2) **StarDict** files fetched from `<webdav-root>/stardict/` and cached locally. Exposed via **`Import explanation from…`**.
+- **Alternatives Considered:** Hardcoded single online API; bundling huge offline dictionary databases inside the app binary.
+- **Consequences:** App remains lightweight; users can bring their own StarDict dictionaries and add providers later.
+
+---
+
+### `DEC-016` — Option A Cross-Platform Strategy (Tauri v2 + Private iOS PWA)
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** The user wants local apps on Windows, macOS, Android, and iPhone, **without** a paid Apple Developer account (\$99/yr, avoiding iOS's 7-day free sideload expiry) and **without** a public web server.
+- **Decision:** Adopt **Option A**:
+  - **Shared Web Core**: TypeScript + React + Vite.
+  - **Windows, macOS, Android**: Packaged with **Tauri v2** (native local storage, zero-CORS WebDAV HTTP, native Rust StarDict engine).
+  - **iPhone (iOS)**: Delivered as a **Private Home Screen PWA** served privately over HTTPS (e.g., alongside the user's own WebDAV server via LAN/Tailscale/private HTTPS) with offline Service Worker + IndexedDB/OPFS.
+- **Alternatives Considered:**
+  - *Flutter (all native)* — Rejected due to iOS 7-day sideload expiry without a paid Apple Developer account and higher friction for rich HTML/CSS word-click popovers.
+  - *Pure PWA across all 4 platforms* — Rejected in favor of Option A so desktop/Android get native storage, zero-CORS HTTP, and native Rust StarDict parsing.
+  - *Public web server / SaaS hosting* — Rejected by user constraint.
+- **Consequences:** Requires maintaining thin `tauri` and `web` adapters under `src/platform/`, which keeps `src/core/` completely portable and testable.
+
+---
+
+### `DEC-017` — Local-First Storage + WebDAV Sync Behind `SyncBackend`
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** The user already runs a good WebDAV server and may later consider a custom sync server.
+- **Decision:** Keep full local storage on every device and sync via WebDAV (`meta.json`, `texts/<id>.json`, `dictionaries/<lang>.json`) behind a **`SyncBackend`** interface. Use per-file ETag sync (with conflict copies) for texts and entry-level `updatedAt`/tombstone merge for dictionaries.
+- **Alternatives Considered:** Coupling domain logic directly to WebDAV calls; using a single giant JSON file for all texts and dictionaries.
+- **Consequences:** Easy migration to a custom backend later; small, fast sync payloads.
+
+---
+
+### `DEC-018` — Offline Lemmatization
+- **Status:** Deferred (Optional)
+- **Date:** 2026-12-30
+- **Context:** Clicking an unannotated inflected word (*went* → *go*) could benefit from automatic lemma lookup, though the user noted it is not critical because unannotated words in finished notes usually need no explanation and simple inflection hints aren't very helpful alone.
+- **Decision:** **Do not prioritize or complicate the core architecture** for lemmatization. Keep an optional lightweight hook in `src/core/tokenizer/` so tiny per-language wordform→lemma tables can be added later *only if* they remain non-intrusive.
+- **Alternatives Considered:** Bundling heavy NLP/spacy/WASM lemmatizers by default.
+- **Consequences:** Fast app startup, small bundle size, manual headword search picker covers the core need.
+
+---
+
+### `DEC-019` — Indo-European Focus with Script-General Core
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** The user currently focuses on Indo-European languages, while wanting the app to stay general for the future.
+- **Decision:** Design UX examples and initial defaults around Indo-European languages (inflection, multi-word phrases, separable verbs), while keeping Unicode normalization, tokenization, and data schemas **script-general** (`Intl.Segmenter` when available with Unicode regex fallback, UTF-8/NFC storage).
+- **Alternatives Considered:** Hardcoding ASCII/whitespace-only tokenization rules.
+- **Consequences:** Future support for non-IE languages won't require schema migrations.
