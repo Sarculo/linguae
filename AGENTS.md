@@ -10,7 +10,7 @@ Read these documents **in order** before proposing architecture changes, modifyi
 2. [docs/product-spec.md](./docs/product-spec.md) — Exact UI terminology, user flows, popover behavior, editing modes, and dictionary UX.
 3. [docs/architecture.md](./docs/architecture.md) — Option A platform strategy, module boundaries, TypeScript schemas, WebDAV sync, and testing.
 4. [docs/formats.md](./docs/formats.md) — Authoritative AI import formats (`.linguae.md`, `.linguae-dict.yaml`/`.json`) and canonical WebDAV JSON schemas.
-5. [docs/decisions.md](./docs/decisions.md) — Full decision log (`DEC-001`–`DEC-019`): approved, rejected, and deferred choices. **Read rejected decisions so you never re-introduce them.**
+5. [docs/decisions.md](./docs/decisions.md) — Full decision log (`DEC-001`–`DEC-020`): approved, rejected, and deferred choices. **Read rejected decisions so you never re-introduce them.**
 6. [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) — Current implementation status, milestone order, prerequisites, and open questions.
 
 ## 2. Ten Non-Negotiable Invariants (Hard Rules)

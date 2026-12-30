@@ -1,13 +1,13 @@
 # Status & Roadmap — `linguae`
 
 **Last Updated:** 2026-12-30
-**Current Phase:** Phase 1 — Documentation & Architecture Baseline (**Complete**)
+**Current Phase:** M1 Complete — Ready for M2 (Local-First Web App)
 
 ## 1. Current Status
 
 ### Completed
 - Product discovery and architecture alignment with the user.
-- Project directory initialized at `/root/.gemini/antigravity/scratch/linguae` with Git.
+- Project directory initialized at `/root/.gemini/antigravity/scratch/linguae` with Git on branch `main`.
 - Complete documentation suite authored for long-term agent consistency:
   - [AGENTS.md](../AGENTS.md)
   - [README.md](../README.md)
@@ -15,22 +15,27 @@
   - [product-spec.md](./product-spec.md)
   - [architecture.md](./architecture.md)
   - [formats.md](./formats.md)
-  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-019`)
+  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-020`)
   - [status-and-roadmap.md](./status-and-roadmap.md)
+- **M1 — Core Engine & Formats** implemented and verified:
+  - Vite + React + TypeScript + Vitest scaffold (`package.json`, `tsconfig.json`, `vite.config.ts`, minimal placeholder app shell).
+  - Pure TypeScript domain engine under `src/core/` (`models/`, `dictionary/`, `markup/`, `tokenizer/`, `importers/`, `merge/`).
+  - Verified with `npm run typecheck`, `npm test` (5 test files, 29 tests passing), `npm run build`, and purity check confirming zero React/Tauri imports inside `src/core/`.
 
 ### Not Started
-- Application scaffolding (`package.json`, Vite, React, TypeScript, Vitest).
-- Core domain engine, UI views, WebDAV sync, dictionary providers, Tauri v2 backend, and PWA packaging.
+- M2 UI views & IndexedDB adapter (`LibraryView`, `ReaderView`, `FloatingPopover`, `TextEditorView`, `DictionaryView`, `ConflictsView`, `ImportView`).
+- M3 WebDAV sync, M4 dictionary supplements, M5 Tauri v2 backend & private iOS PWA packaging.
 
 ## 2. Environment Prerequisites (Before Starting M1 / M5)
 
-As of 2026-12-30, the current shell environment has `git` installed, but the following toolchains are **not on `PATH`** yet:
-- **Required for M1–M4 (Web Core & Vitest)**: `node` (LTS) and `npm` (or `pnpm`).
-- **Required for M5 (Tauri v2 Native Builds)**: `rustc`, `cargo`, platform system dependencies, and Android SDK/NDK for Android builds.
+As of 2026-12-30:
+- **M1–M4 (Web Core & Vitest)**: **Ready** — Node.js `v22.24.0` LTS and `npm` `10.9.9` are installed at `/usr/local`.
+- **GitHub CLI (`gh`)**: `gh` `2.93.0` is available at `/home/linuxbrew/.linuxbrew/bin/gh` (authenticated as `Sarculo` via `/home/caelo/.config/gh`).
+- **Required for M5 (Tauri v2 Native Builds)**: `rustc`, `cargo`, platform system dependencies, and Android SDK/NDK for Android builds (not yet installed).
 
 ## 3. Ordered Milestones
 
-### M1 — Core Engine & Formats
+### M1 — Core Engine & Formats (**Complete**)
 - Scaffold Vite + React + TypeScript + Vitest (minimal config, no heavy UI kit).
 - Implement `src/core/` with pure TypeScript modules and full Vitest coverage:
   - `models/` — canonical interfaces (`TextDocument`, `TextAnnotation`, `DictionaryFile`, `DictionaryEntry`, `LocalConflict`, `SyncMeta`, `DictionaryProvider`).
@@ -39,7 +44,7 @@ As of 2026-12-30, the current shell environment has `git` installed, but the fol
   - `importers/` — `.linguae.md` and `.linguae-dict.yaml`/`.json` parsers & validators with clear error messages.
   - `merge/` — safe-import engine (auto-add missing, never overwrite differing `explanation`, emit local-only `LocalConflict`) + entry-level dictionary sync merge (`updatedAt` + `deletedAt`).
   - `dictionary/normalize.ts` — headword normalization.
-- **Exit criterion**: All `src/core/` tests pass in Vitest with fixtures covering German separable verbs, French `ne ... pas`, escaped braces, malformed inputs, and conflict guarantees.
+- **Exit criterion**: Met — all 29 Vitest tests pass with fixtures covering German separable verbs, French `ne ... pas`, escaped braces, malformed inputs, CRLF handling, and local-only conflict guarantees.
 
 ### M2 — Local-First Web App (Reader + Personal Dictionary)
 - Implement `src/platform/web/` IndexedDB adapter (keeping `local_conflicts` strictly separate from syncable stores).
@@ -79,7 +84,7 @@ As of 2026-12-30, the current shell environment has `git` installed, but the fol
 ## 4. Open Questions (Deferred Until Relevant Milestone)
 
 1. **WebDAV server details (M3 / M5)**: Is the user's existing WebDAV server already over HTTPS, and can it serve static files for the iPhone PWA on the same origin?
-2. **YAML parser choice (M1)**: Select a small, well-maintained TypeScript YAML parser (e.g., `yaml`) when scaffolding `package.json`.
+2. **YAML parser choice (M1 — Resolved by `DEC-020`)**: Selected the `yaml` npm package (`^2.7.0`).
 3. **German / case-sensitive homographs (M1–M2)**: Confirm whether case-insensitive normalized keys (with multiple senses inside `details` if needed) are sufficient, or if any language needs case-preserving keys.
 4. **Wiktionary endpoint specifics (M4)**: Choose between Wiktionary REST v1 definitions endpoint vs. Action API wikitext parsing for best multi-language Indo-European coverage.
 5. **StarDict memory budget on iOS Safari (M4–M5)**: Verify maximum practical `.idx`/`.dict.dz` size in JS/WASM on iOS PWA and consider chunked OPFS range reads if large dictionaries are used.

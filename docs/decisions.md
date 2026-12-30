@@ -208,3 +208,17 @@ This file records every significant product and technical decision — **Approve
 - **Decision:** Design UX examples and initial defaults around Indo-European languages (inflection, multi-word phrases, separable verbs), while keeping Unicode normalization, tokenization, and data schemas **script-general** (`Intl.Segmenter` when available with Unicode regex fallback, UTF-8/NFC storage).
 - **Alternatives Considered:** Hardcoding ASCII/whitespace-only tokenization rules.
 - **Consequences:** Future support for non-IE languages won't require schema migrations.
+
+---
+
+### `DEC-020` — M1 Core Engine Tooling (`yaml`, Vitest, Strict TypeScript, Node 22 LTS)
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** Implementing M1 required choosing concrete packages for YAML parsing, testing, and TypeScript strictness without adding unnecessary bloat to `src/core/`.
+- **Decision:**
+  - Use the **`yaml`** npm package (`^2.7.0`) for parsing YAML frontmatter, `---annotations---` blocks, and `.linguae-dict.yaml` batches.
+  - Use **Vitest** (`^3.0.0`, `environment: 'node'`) to guarantee `src/core/` remains pure TypeScript with zero browser/DOM/React/Tauri dependencies.
+  - Enforce **strict TypeScript** (`strict: true`, `noUncheckedIndexedAccess: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `isolatedModules: true`).
+  - Standardize local tooling on **Node.js 22 LTS** (`v22.24.0` installed).
+- **Alternatives Considered:** Custom hand-rolled YAML parser (fragile for multiline `|` scalars); Jest (slower and heavier than Vitest alongside Vite).
+- **Consequences:** Fast, deterministic unit tests; strict compile-time safety across all canonical models and parsers.

@@ -25,9 +25,9 @@ Before making any design or code change, read [AGENTS.md](./AGENTS.md) and the d
 | [docs/product-spec.md](./docs/product-spec.md) | UI terminology, user flows, reading/editing ergonomics, dictionary & sync behavior |
 | [docs/architecture.md](./docs/architecture.md) | Platform strategy, layered architecture, data models, WebDAV sync protocol, testing |
 | [docs/formats.md](./docs/formats.md) | AI import formats (`.linguae.md`, `.linguae-dict.yaml`), canonical JSON schemas, prompt template |
-| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-019`) including approved, rejected, and deferred choices |
+| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-020`) including approved, rejected, and deferred choices |
 | [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) | Current state, ordered milestones, prerequisites, and open questions |
 
 ## Project Status
 
-Phase 1 (documentation and architecture baseline) is complete. Application source code has not been scaffolded yet. See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) for the roadmap and local toolchain prerequisites.
+**M1 (Core Engine & Formats)** is complete with 29 passing unit tests. **M2 (Local-First Web App)** is next. See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) for the roadmap and local toolchain prerequisites.
