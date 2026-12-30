@@ -1,0 +1,20 @@
+[package]
+name = "linguae-tauri"
+version = "1.0.0"
+edition = "2021"
+description = "Tauri v2 native shell for linguae (Windows, macOS, Linux, Android)"
+
+[lib]
+name = "linguae_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+linguae-core = { path = "../crates/linguae-core" }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }

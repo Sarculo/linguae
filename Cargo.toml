@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/linguae-core", "crates/linguae-tui", "src-tauri"]
+resolver = "2"

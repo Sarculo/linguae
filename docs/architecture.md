@@ -6,7 +6,8 @@
 
 | Target Platform | Packaging / Runtime | Key Platform Details |
 | --- | --- | --- |
-| **Windows, macOS, Android** | **Tauri v2** (native Rust shell wrapping the shared web UI) | Direct native HTTP to WebDAV (no CORS issues), native filesystem/SQLite local storage, fast Rust StarDict `.dict.dz` parsing, native OS credential storage |
+| **Windows, macOS, Linux, Android** | **Tauri v2** (`src-tauri/`, native Rust shell wrapping the shared web UI) | Direct native HTTP to WebDAV (zero CORS), `LocalFileStorage` via `crates/linguae-core`, native OS app data directory |
+| **Windows, macOS, Linux (Non-Web)** | **Standalone Pure-Rust TUI & CLI** (`crates/linguae-tui` → binary `linguae`) | Zero browser, zero WebView, zero Node.js; shares `crates/linguae-core` and exact `LocalFileStorage` / WebDAV schema |
 | **iPhone (iOS)** | **Private Home Screen PWA** (`vite-plugin-pwa`, offline Service Worker) | Served privately over HTTPS (e.g., same origin as WebDAV, or Tailscale/WireGuard/LAN HTTPS). Installed via Safari **Share → Add to Home Screen**. Never expires (no 7-day sideloading limit). |
 
 *Note*: If the user ever acquires a Mac + signing workflow later, the same Tauri v2 project can also target iOS natively without changing `src/core/` or `src/ui/`.
@@ -232,7 +233,13 @@ linguae/
 │       ├── styles/             # Design tokens & base typography CSS
 │       ├── components/         # FloatingPopover, HighlightToggle, ConflictCard, etc.
 │       └── views/              # LibraryView, ReaderView, TextEditorView, DictionaryView, ConflictsView, ImportView, SettingsView
-├── src-tauri/                  # Milestone 5: Rust backend (Win, macOS, Android)
+├── Cargo.toml                  # Rust workspace: linguae-core, linguae-tui, src-tauri
+├── .github/workflows/          # CI (ci.yml) & cross-platform Release (release.yml)
+├── public/                     # PWA SVG/PNG icons & apple-touch-icon.png
+├── crates/
+│   ├── linguae-core/           # Shared pure-Rust engine (models, markup, importers, merge, storage, WebDAV, Wiktionary, StarDict)
+│   └── linguae-tui/            # Standalone zero-WebView desktop TUI (ratatui) & CLI (clap) binary `linguae`
+├── src-tauri/                  # Tauri v2 shell (Win, macOS, Linux, Android) reusing linguae-core
 └── tests/
     └── core/                   # Vitest unit & fixture tests (mirrors src/core/)
 ```

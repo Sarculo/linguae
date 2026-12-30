@@ -39,6 +39,9 @@ import {
   DEFAULT_APP_SETTINGS,
   FetchHttp,
   IndexedDbStorage,
+  isTauriRuntime,
+  TauriHttp,
+  TauriStorage,
   type AppSettings,
   type PlatformHttp,
   type PlatformStorage,
@@ -146,8 +149,14 @@ export interface AppProviderProps {
 }
 
 export function AppProvider({ children, storage: injectedStorage, http: injectedHttp }: AppProviderProps) {
-  const storage = useMemo(() => injectedStorage ?? new IndexedDbStorage(), [injectedStorage]);
-  const http = useMemo(() => injectedHttp ?? new FetchHttp(), [injectedHttp]);
+  const storage = useMemo(
+    () => injectedStorage ?? (isTauriRuntime() ? new TauriStorage() : new IndexedDbStorage()),
+    [injectedStorage],
+  );
+  const http = useMemo(
+    () => injectedHttp ?? (isTauriRuntime() ? new TauriHttp() : new FetchHttp()),
+    [injectedHttp],
+  );
 
   const [ready, setReady] = useState(false);
   const [texts, setTexts] = useState<TextDocument[]>([]);

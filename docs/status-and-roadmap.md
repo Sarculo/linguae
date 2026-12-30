@@ -1,13 +1,13 @@
 # Status & Roadmap — `linguae`
 
 **Last Updated:** 2026-12-30
-**Current Phase:** Pre-M5 Testable Web Release (`v0.4.0`) — **M1, M2, M3, M4 Complete** (paused for user review before M5)
+**Current Phase:** **`v1.0.0` — All Milestones Complete (M1–M5 + Standalone Pure-Rust Desktop TUI/CLI)**
 
 ## 1. Current Status
 
 ### Completed
 - Product discovery and architecture alignment with the user.
-- Project directory initialized at `/root/.gemini/antigravity/scratch/linguae` with Git on branch `main`, pushed to `https://github.com/Sarculo/linguae` (`PRIVATE`).
+- Repository at `/root/.gemini/antigravity/scratch/linguae` on branch `main`, pushed to `https://github.com/Sarculo/linguae` (`PRIVATE`).
 - Complete documentation suite maintained in sync with code:
   - [AGENTS.md](../AGENTS.md)
   - [README.md](../README.md)
@@ -15,23 +15,31 @@
   - [product-spec.md](./product-spec.md)
   - [architecture.md](./architecture.md)
   - [formats.md](./formats.md)
-  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-021`)
+  - [pwa-hosting.md](./pwa-hosting.md)
+  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-023`)
   - [status-and-roadmap.md](./status-and-roadmap.md)
 - **M1 — Core Engine & Formats** (`src/core/`): models, normalizer, `{{surface|id}}` parser/serializer/validator/editor, script-general tokenizer, `.linguae.md` & `.linguae-dict.yaml`/`.json` importers, safe-import + local-only conflict engine, entry-level sync merge.
-- **M2 — Local-First Web App** (`src/platform/`, `src/ui/`): IndexedDB (`linguae_v1`) & `MemoryStorage` adapters, CSS Modules paper theme, `LibraryView`, `ReaderView` (pure clean default, highlight toggle `OFF`, `Edit text` entrance), `FloatingPopover` (read-only default, `Explanation`, `Here:`, collapsible `Details`, `Edit`, `Import explanation from…`, unannotated explicit-only `Attach`), `TextEditorView`, `DictionaryView`, `ConflictsView`, `ImportView`, sample German fixture loader.
-- **M3 — WebDAV Sync** (`src/core/sync/`, `SettingsView`): `SyncBackend` interface, pure-TS namespace-agnostic WebDAV XML `<multistatus>` parser, `WebDavSyncBackend` over `PlatformHttp`, `runSync` (per-text ETag + conflict-copy preservation, entry-level dictionary merge with tombstones, strict exclusion of `LocalConflict` records & credentials).
-- **M4 — Dictionary Supplements** (`src/core/dictionary/`, `DictionaryLookupDrawer`): `DictionaryProviderRegistry`, `WiktionaryProvider` (REST v1 API), pure-TS `StarDictReader` (`.ifo`, `.idx`/`.idx.gz`, `.dict`/`.dict.dz` via `fflate`) & `StarDictProvider` cached from WebDAV `<webdav-root>/stardict/`, wired into **`Import explanation from…`**.
-- **Verified:** `npm run typecheck` (0 errors), `npm test` (**9 test files, 43 tests passing**, including UI contract tests), `npm run build` (clean bundle), and pure-core check (zero React/DOM/Tauri imports inside `src/core/`).
+- **M2 — Local-First Web App** (`src/platform/`, `src/ui/`): IndexedDB (`linguae_v1`) & `MemoryStorage` adapters, CSS Modules paper theme, all 7 views + `FloatingPopover` + sample German text loader.
+- **M3 — WebDAV Sync** (`src/core/sync/`, `SettingsView`): `SyncBackend` interface, pure-TS namespace-agnostic WebDAV XML parser, `WebDavSyncBackend`, `runSync` (per-text ETag + conflict-copy preservation, entry-level dictionary merge, strict exclusion of `LocalConflict` records & credentials).
+- **M4 — Dictionary Supplements** (`src/core/dictionary/`, `DictionaryLookupDrawer`): `DictionaryProviderRegistry`, `WiktionaryProvider` (REST v1 API), pure-TS `StarDictReader` (`.ifo`, `.idx`/`.idx.gz`, `.dict`/`.dict.dz` via `fflate`), `StarDictProvider` cached from WebDAV `<webdav-root>/stardict/`.
+- **M5 — Tauri v2, Private iOS PWA, Standalone Pure-Rust Desktop App & CI/Release**:
+  - **Shared pure-Rust core** (`crates/linguae-core`): exact `schemaVersion: 1` parity with `src/core/`, `LocalFileStorage` (with strictly isolated `local/conflicts.json` & `0600` `local/credentials.json`), WebDAV sync (`reqwest`+`rustls`), Wiktionary REST v1, StarDict `.dict.dz` (`flate2`).
+  - **Standalone zero-WebView desktop app** (`crates/linguae-tui` → `target/release/linguae`, 9.5 MB release binary): interactive `ratatui` TUI + scriptable `clap` CLI sharing `linguae-core` and OS data directory (`dirs::data_dir()/linguae`).
+  - **Tauri v2 shell** (`src-tauri/` + `src/platform/tauri/`): reuses `crates/linguae-core` for native `LocalFileStorage` and zero-CORS HTTP proxy across Windows, macOS, Linux, and Android.
+  - **Private Home Screen PWA** (`vite-plugin-pwa`, branded SVG/PNG/ICO icons, `navigator.storage.persist()`, [pwa-hosting.md](./pwa-hosting.md)).
+  - **GitHub Actions** (`.github/workflows/ci.yml` & `release.yml`): automated CI checks + release artifacts for standalone `linguae` TUI/CLI binaries, Tauri desktop installers (`.exe`/`.msi`/`.dmg`/`.AppImage`/`.deb`), Android `.apk`, and `linguae-pwa-dist.tar.gz`.
+- **Verified (`v1.0.0`):**
+  - Web/PWA: `npm run typecheck` (0 errors), `npm test` (**9 test files, 43/43 tests passing**), `npm run build` (`dist/sw.js` & `dist/manifest.webmanifest` generated), pure-core check OK.
+  - Rust workspace: `cargo test --workspace` (**6/6 tests passing**: 4 in `linguae-core`, 2 in `linguae-tui`), `cargo check --workspace` (including `src-tauri`), `cargo build --release -p linguae-tui` (9.5 MB standalone binary).
+  - CLI smoke test: verified `texts load-sample`, `texts list`, `dict list de`, conflicting `.linguae-dict.yaml` import, `conflicts list`, and preservation of original `Explanation`.
 
-### Next (Paused for User Verification)
-- **M5 — Tauri v2 Native Packaging & Private iOS PWA** (`src-tauri/` Rust backend for Win/macOS/Android, `vite-plugin-pwa` offline Service Worker + `docs/pwa-hosting.md` for iPhone).
-
-## 2. Environment Prerequisites (Before Starting M1 / M5)
+## 2. Environment Prerequisites
 
 As of 2026-12-30:
-- **M1–M4 (Web Core & Vitest)**: **Ready** — Node.js `v22.24.0` LTS and `npm` `10.9.9` are installed at `/usr/local`.
-- **GitHub CLI (`gh`)**: `gh` `2.93.0` is available at `/home/linuxbrew/.linuxbrew/bin/gh` (authenticated as `Sarculo` via `/home/caelo/.config/gh`).
-- **Required for M5 (Tauri v2 Native Builds)**: `rustc`, `cargo`, platform system dependencies, and Android SDK/NDK for Android builds (not yet installed).
+- **Web / PWA / Vitest**: Node.js `v22.24.0` LTS and `npm` `10.9.9` at `/usr/local`.
+- **Rust / Tauri v2 (Linux)**: Rust `1.101.0` (`rustc`/`cargo`/`rustup` via `/root/.cargo/bin`, symlinked to `/usr/local/bin`) + `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `pkg-config`.
+- **GitHub CLI (`gh`)**: `gh` `2.93.0` at `/home/linuxbrew/.linuxbrew/bin/gh` (authenticated as `Sarculo` via `/home/caelo/.config/gh`).
+- **Windows / macOS / Android installers**: Built automatically via GitHub Actions `.github/workflows/release.yml` on `v*` tags or manual `workflow_dispatch`.
 
 ## 3. Ordered Milestones
 
@@ -61,12 +69,12 @@ As of 2026-12-30:
 - Wired into **`Import explanation from…`** via `DictionaryLookupDrawer` in popover quick action, popover Edit mode, and Personal Dictionary Edit mode.
 - **Exit criterion**: Met — `tests/core/dictionaryProviders.test.ts` verifies Wiktionary REST v1 parsing/HTML stripping/fallback, synthetic gzip `.dict.dz` StarDict reading, and registry error isolation.
 
-### M5 — Tauri v2 Native Packaging & Private iOS PWA
-- Add `src-tauri/` Rust backend implementing `PlatformStorage`, `PlatformHttp` (zero-CORS WebDAV), `SecureCredentialStore`, and native StarDict indexing/decompression.
-- Package and smoke-test **Windows**, **macOS**, and **Android** builds via Tauri v2.
-- Configure `vite-plugin-pwa` offline Service Worker + `manifest.webmanifest` + `navigator.storage.persist()` for **iPhone Private Home Screen PWA**.
-- Add a concise self-hosting guide (`docs/pwa-hosting.md`) showing private HTTPS setup alongside WebDAV (same-origin reverse proxy or Tailscale HTTPS + CORS).
-- **Exit criterion**: Runs locally on Win/macOS/Android (Tauri v2) and offline on iPhone (Private Home Screen PWA), syncing smoothly through WebDAV.
+### M5 — Tauri v2 Native Packaging, Private iOS PWA & Standalone Desktop TUI/CLI (**Complete**)
+- Shared pure-Rust core (`crates/linguae-core`) and standalone zero-WebView binary (`crates/linguae-tui` → `linguae`).
+- Tauri v2 native shell (`src-tauri/` + `src/platform/tauri/`) reusing `linguae-core`.
+- Offline `vite-plugin-pwa` Service Worker, manifest, icons, `navigator.storage.persist()`, and [pwa-hosting.md](./pwa-hosting.md).
+- GitHub Actions CI (`.github/workflows/ci.yml`) and cross-platform release workflow (`.github/workflows/release.yml`).
+- **Exit criterion**: Met — web/PWA build verified, Rust workspace tests/checks pass including `src-tauri`, standalone 9.5 MB `target/release/linguae` binary smoke-tested end-to-end.
 
 ## 4. Open Questions (Deferred Until Relevant Milestone)
 

@@ -12,7 +12,10 @@ It combines two focused tools:
 - **First-class AI authoring**: External AI agents can author complete annotated texts (`.linguae.md`) and Personal Dictionary batches (`.linguae-dict.yaml` / `.json`) using human-readable, offset-free markup.
 - **Safe imports**: Missing dictionary entries are added automatically; conflicting explanations are never silently overwritten and appear as local-only conflicts (never synced to WebDAV).
 - **Local-first with WebDAV sync**: Data lives locally on every device and syncs via your own WebDAV server.
-- **Cross-platform (Option A)**: Shared web core (TypeScript + React + Vite) packaged with **Tauri v2** on Windows, macOS, and Android, and served as a **Private Home Screen PWA** on iPhone (no paid Apple Developer account and no public web server required).
+- **Cross-platform (`v1.0.0`)**:
+  - **Desktop (non-web, zero WebView)**: Standalone pure-Rust binary `linguae` (`crates/linguae-tui`) with interactive `ratatui` TUI + scriptable `clap` CLI.
+  - **Desktop & Android GUI**: Shared web core wrapped in **Tauri v2** (`src-tauri/`) reusing `crates/linguae-core`.
+  - **iPhone (iOS)**: **Private Home Screen PWA** (`vite-plugin-pwa`, offline Service Worker — no paid Apple Developer account and no public web server required). See [docs/pwa-hosting.md](./docs/pwa-hosting.md).
 
 ## Documentation
 
@@ -25,9 +28,17 @@ Before making any design or code change, read [AGENTS.md](./AGENTS.md) and the d
 | [docs/product-spec.md](./docs/product-spec.md) | UI terminology, user flows, reading/editing ergonomics, dictionary & sync behavior |
 | [docs/architecture.md](./docs/architecture.md) | Platform strategy, layered architecture, data models, WebDAV sync protocol, testing |
 | [docs/formats.md](./docs/formats.md) | AI import formats (`.linguae.md`, `.linguae-dict.yaml`), canonical JSON schemas, prompt template |
-| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-021`) including approved, rejected, and deferred choices |
+| [docs/pwa-hosting.md](./docs/pwa-hosting.md) | Private HTTPS self-hosting guide for iPhone Home Screen PWA |
+| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-023`) including approved, rejected, and deferred choices |
 | [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) | Current state, ordered milestones, prerequisites, and open questions |
 
 ## Project Status
 
-**`v0.4.0` — Pre-M5 Testable Web Release complete** (**M1**, **M2**, **M3**, and **M4** done; 43/43 tests passing). Run `npm run dev` to test locally before **M5** (Tauri v2 native packaging & Private iOS PWA). See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md).
+**`v1.0.0` complete** — **M1–M5 + standalone pure-Rust desktop TUI/CLI** implemented and verified (43/43 Vitest tests, 6/6 Rust tests, `cargo check --workspace`, PWA build, and CLI smoke test). GitHub Actions workflows build Windows, macOS, Linux, Android (`.apk`), standalone `linguae` binaries, and the iOS PWA bundle automatically. See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md).
+
+## Quick Start
+
+- **Web / PWA dev server**: `npm run dev` (build with `npm run build`)
+- **Standalone desktop TUI (no browser/WebView)**: `cargo run --release -p linguae-tui`
+- **Standalone desktop CLI**: `cargo run --release -p linguae-tui -- texts load-sample`
+- **Tauri v2 desktop dev**: `npx tauri dev`

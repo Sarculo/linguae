@@ -1,0 +1,449 @@
+use crate::models::{TextAnnotation, ValidationIssue, ValidationSeverity};
+use regex::Regex;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::OnceLock;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MarkupToken {
+    Text {
+        value: String,
+    },
+    Span {
+        surface: String,
+        annotation_id: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseMarkupResult {
+    pub tokens: Vec<MarkupToken>,
+    pub plain_text: String,
+    pub referenced_ids: Vec<String>,
+    pub errors: Vec<ValidationIssue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WordSegment {
+    pub text: String,
+    pub start: usize,
+    pub end: usize,
+    pub is_word_like: bool,
+}
+
+fn id_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9_-]+$").expect("valid id regex"))
+}
+
+fn word_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"[\p{L}\p{M}\p{N}]+(?:['’\-][\p{L}\p{M}\p{N}]+)*").expect("valid word regex")
+    })
+}
+
+fn line_col(source: &str, byte_index: usize) -> (usize, usize) {
+    let mut line = 1usize;
+    let mut last_nl = 0usize;
+    for (i, ch) in source.char_indices() {
+        if i >= byte_index {
+            break;
+        }
+        if ch == '\n' {
+            line += 1;
+            last_nl = i + 1;
+        }
+    }
+    let col = source[last_nl..byte_index.min(source.len())].chars().count() + 1;
+    (line, col)
+}
+
+fn push_text(tokens: &mut Vec<MarkupToken>, value: &str) {
+    if value.is_empty() {
+        return;
+    }
+    if let Some(MarkupToken::Text { value: prev }) = tokens.last_mut() {
+        prev.push_str(value);
+    } else {
+        tokens.push(MarkupToken::Text {
+            value: value.to_string(),
+        });
+    }
+}
+
+pub fn escape_literal_braces(text: &str) -> String {
+    text.replace("{{", "\\{{")
+}
+
+/// Single-pass parser for canonical `{{surface|id}}` body markup (DEC-012).
+pub fn parse_body_markup(body_markup: &str) -> ParseMarkupResult {
+    let mut tokens: Vec<MarkupToken> = Vec::new();
+    let mut plain_text = String::new();
+    let mut referenced_ids: Vec<String> = Vec::new();
+    let mut referenced_set: HashSet<String> = HashSet::new();
+    let mut errors: Vec<ValidationIssue> = Vec::new();
+
+    let mut i = 0usize;
+    let len = body_markup.len();
+
+    while i < len {
+        let rest = &body_markup[i..];
+
+        if rest.starts_with("\\{{") {
+            push_text(&mut tokens, "{{");
+            plain_text.push_str("{{");
+            i += 3;
+            continue;
+        }
+
+        if rest.starts_with("{{") {
+            let marker_start = i;
+            let mut cursor = i + 2;
+            let mut close_idx: Option<usize> = None;
+            let mut nested_idx: Option<usize> = None;
+
+            while cursor < len {
+                let tail = &body_markup[cursor..];
+                if tail.starts_with("\\{{") {
+                    cursor += 3;
+                    continue;
+                }
+                if tail.starts_with("{{") {
+                    nested_idx = Some(cursor);
+                    break;
+                }
+                if tail.starts_with("}}") {
+                    close_idx = Some(cursor);
+                    break;
+                }
+                let ch = tail.chars().next().expect("non-empty tail");
+                cursor += ch.len_utf8();
+            }
+
+            if let Some(n_idx) = nested_idx {
+                let (line, col) = line_col(body_markup, n_idx);
+                errors.push(ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: "NESTED_MARKER".to_string(),
+                    message: "Nested {{...}} markers are not supported.".to_string(),
+                    line: Some(line),
+                    column: Some(col),
+                    annotation_id: None,
+                    headword: None,
+                });
+                let chunk = &body_markup[marker_start..n_idx];
+                push_text(&mut tokens, chunk);
+                plain_text.push_str(chunk);
+                i = n_idx;
+                continue;
+            }
+
+            let Some(c_idx) = close_idx else {
+                let (line, col) = line_col(body_markup, marker_start);
+                errors.push(ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: "UNCLOSED_MARKER".to_string(),
+                    message: "Unclosed {{ marker; expected closing }}.".to_string(),
+                    line: Some(line),
+                    column: Some(col),
+                    annotation_id: None,
+                    headword: None,
+                });
+                let tail = &body_markup[marker_start..];
+                push_text(&mut tokens, tail);
+                plain_text.push_str(tail);
+                break;
+            };
+
+            let raw_inner = &body_markup[marker_start + 2..c_idx];
+            let marker_end = c_idx + 2;
+
+            let Some(sep_idx) = raw_inner.rfind('|') else {
+                let (line, col) = line_col(body_markup, marker_start);
+                errors.push(ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: "MISSING_SEPARATOR".to_string(),
+                    message: "Annotation marker is missing \"|\" separator.".to_string(),
+                    line: Some(line),
+                    column: Some(col),
+                    annotation_id: None,
+                    headword: None,
+                });
+                let raw_marker = &body_markup[marker_start..marker_end];
+                push_text(&mut tokens, raw_marker);
+                plain_text.push_str(raw_marker);
+                i = marker_end;
+                continue;
+            };
+
+            let surface = raw_inner[..sep_idx].replace("\\{{", "{{");
+            let annotation_id = raw_inner[sep_idx + 1..].trim().to_string();
+
+            if surface.trim().is_empty() {
+                let (line, col) = line_col(body_markup, marker_start);
+                errors.push(ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: "EMPTY_SURFACE".to_string(),
+                    message: "Annotation marker surface text must not be empty.".to_string(),
+                    line: Some(line),
+                    column: Some(col),
+                    annotation_id: if annotation_id.is_empty() {
+                        None
+                    } else {
+                        Some(annotation_id)
+                    },
+                    headword: None,
+                });
+                i = marker_end;
+                continue;
+            }
+
+            if !id_regex().is_match(&annotation_id) {
+                let (line, col) = line_col(body_markup, marker_start);
+                errors.push(ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: "INVALID_ANNOTATION_ID".to_string(),
+                    message: format!("Invalid annotation ID \"{annotation_id}\"."),
+                    line: Some(line),
+                    column: Some(col),
+                    annotation_id: if annotation_id.is_empty() {
+                        None
+                    } else {
+                        Some(annotation_id)
+                    },
+                    headword: None,
+                });
+                push_text(&mut tokens, &surface);
+                plain_text.push_str(&surface);
+                i = marker_end;
+                continue;
+            }
+
+            plain_text.push_str(&surface);
+            tokens.push(MarkupToken::Span {
+                surface,
+                annotation_id: annotation_id.clone(),
+            });
+            if referenced_set.insert(annotation_id.clone()) {
+                referenced_ids.push(annotation_id);
+            }
+            i = marker_end;
+            continue;
+        }
+
+        let next_esc = rest.find("\\{{");
+        let next_open = rest.find("{{");
+        let next_rel = match (next_esc, next_open) {
+            (Some(a), Some(b)) => a.min(b),
+            (Some(a), None) => a,
+            (None, Some(b)) => b,
+            (None, None) => rest.len(),
+        };
+        let chunk = &rest[..next_rel];
+        push_text(&mut tokens, chunk);
+        plain_text.push_str(chunk);
+        i += next_rel;
+    }
+
+    ParseMarkupResult {
+        tokens,
+        plain_text,
+        referenced_ids,
+        errors,
+    }
+}
+
+pub fn serialize_body_markup(tokens: &[MarkupToken]) -> String {
+    let mut out = String::new();
+    for token in tokens {
+        match token {
+            MarkupToken::Text { value } => out.push_str(&escape_literal_braces(value)),
+            MarkupToken::Span {
+                surface,
+                annotation_id,
+            } => {
+                out.push_str("{{");
+                out.push_str(&escape_literal_braces(surface));
+                out.push('|');
+                out.push_str(annotation_id);
+                out.push_str("}}");
+            }
+        }
+    }
+    out
+}
+
+pub fn validate_markup_against_annotations<'a>(
+    body_markup: &str,
+    annotation_ids: impl IntoIterator<Item = &'a str>,
+) -> Vec<ValidationIssue> {
+    let parsed = parse_body_markup(body_markup);
+    let mut issues = parsed.errors;
+    let defined: HashSet<String> = annotation_ids.into_iter().map(|s| s.to_string()).collect();
+    let referenced: HashSet<String> = parsed.referenced_ids.iter().cloned().collect();
+
+    for ref_id in &parsed.referenced_ids {
+        if !defined.contains(ref_id) {
+            issues.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: "MISSING_ANNOTATION_DEFINITION".to_string(),
+                message: format!(
+                    "Body references annotation ID \"{ref_id}\", but no matching entry exists in annotations."
+                ),
+                line: None,
+                column: None,
+                annotation_id: Some(ref_id.clone()),
+                headword: None,
+            });
+        }
+    }
+
+    for def_id in &defined {
+        if !referenced.contains(def_id) {
+            issues.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: "UNUSED_ANNOTATION_DEFINITION".to_string(),
+                message: format!(
+                    "Annotation ID \"{def_id}\" is defined but not referenced in the body text."
+                ),
+                line: None,
+                column: None,
+                annotation_id: Some(def_id.clone()),
+                headword: None,
+            });
+        }
+    }
+
+    issues
+}
+
+pub fn next_annotation_id(annotations: &BTreeMap<String, TextAnnotation>) -> String {
+    let max_id = annotations
+        .keys()
+        .filter_map(|k| k.parse::<u64>().ok())
+        .max()
+        .unwrap_or(0);
+    (max_id + 1).to_string()
+}
+
+pub fn wrap_plain_text_range_in_markup(
+    body_markup: &str,
+    plain_start: usize,
+    plain_end: usize,
+    annotation_id: &str,
+) -> Result<String, String> {
+    if !id_regex().is_match(annotation_id) {
+        return Err(format!("Invalid annotation ID \"{annotation_id}\"."));
+    }
+    if plain_end <= plain_start {
+        return Err("Selected range must be non-empty.".to_string());
+    }
+    let parsed = parse_body_markup(body_markup);
+    if let Some(first) = parsed.errors.first() {
+        return Err(first.message.clone());
+    }
+
+    let mut next_tokens: Vec<MarkupToken> = Vec::new();
+    let mut cursor = 0usize;
+    let mut wrapped = false;
+
+    for token in parsed.tokens {
+        let token_text = match &token {
+            MarkupToken::Text { value } => value.as_str(),
+            MarkupToken::Span { surface, .. } => surface.as_str(),
+        };
+        let token_start = cursor;
+        let token_end = cursor + token_text.len();
+
+        if !wrapped && plain_start < token_end && plain_end > token_start {
+            match token {
+                MarkupToken::Span { .. } => {
+                    return Err("Selection overlaps an existing annotation.".to_string());
+                }
+                MarkupToken::Text { value } => {
+                    if plain_start < token_start || plain_end > token_end {
+                        return Err("Selection crosses an annotation boundary.".to_string());
+                    }
+                    let rel_start = plain_start - token_start;
+                    let rel_end = plain_end - token_start;
+                    let before = &value[..rel_start];
+                    let surface = &value[rel_start..rel_end];
+                    let after = &value[rel_end..];
+                    if surface.trim().is_empty() {
+                        return Err("Selected text cannot be only whitespace.".to_string());
+                    }
+                    if !before.is_empty() {
+                        next_tokens.push(MarkupToken::Text {
+                            value: before.to_string(),
+                        });
+                    }
+                    next_tokens.push(MarkupToken::Span {
+                        surface: surface.to_string(),
+                        annotation_id: annotation_id.to_string(),
+                    });
+                    if !after.is_empty() {
+                        next_tokens.push(MarkupToken::Text {
+                            value: after.to_string(),
+                        });
+                    }
+                    wrapped = true;
+                }
+            }
+        } else {
+            next_tokens.push(token);
+        }
+        cursor = token_end;
+    }
+
+    if !wrapped {
+        return Err("Could not locate selected range in text.".to_string());
+    }
+    Ok(serialize_body_markup(&next_tokens))
+}
+
+pub fn remove_annotation_from_markup(body_markup: &str, annotation_id: &str) -> String {
+    let parsed = parse_body_markup(body_markup);
+    let mut next_tokens: Vec<MarkupToken> = Vec::new();
+    for token in parsed.tokens {
+        match token {
+            MarkupToken::Span {
+                surface,
+                annotation_id: id,
+            } if id == annotation_id => push_text(&mut next_tokens, &surface),
+            other => next_tokens.push(other),
+        }
+    }
+    serialize_body_markup(&next_tokens)
+}
+
+/// Script-general Unicode word segmenter returning byte ranges.
+pub fn segment_plain_text(text: &str) -> Vec<WordSegment> {
+    let mut segments = Vec::new();
+    let mut last = 0usize;
+    for m in word_regex().find_iter(text) {
+        if m.start() > last {
+            segments.push(WordSegment {
+                text: text[last..m.start()].to_string(),
+                start: last,
+                end: m.start(),
+                is_word_like: false,
+            });
+        }
+        segments.push(WordSegment {
+            text: m.as_str().to_string(),
+            start: m.start(),
+            end: m.end(),
+            is_word_like: true,
+        });
+        last = m.end();
+    }
+    if last < text.len() {
+        segments.push(WordSegment {
+            text: text[last..].to_string(),
+            start: last,
+            end: text.len(),
+            is_word_like: false,
+        });
+    }
+    segments
+}

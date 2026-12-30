@@ -238,3 +238,28 @@ This file records every significant product and technical decision — **Approve
   - **UI styling**: CSS Modules with custom properties design tokens (`src/ui/styles/tokens.css`), paper reading palette, serif reading typography, zero heavy UI kit.
 - **Alternatives Considered:** `DOMParser` inside `src/core/` (breaks Node test purity); `dexie` wrapper (unnecessary extra dependency for 6 simple object stores); heavy component libraries (bloat).
 - **Consequences:** Single clean `src/core/` bundle works unchanged across browser/PWA, Node Vitest, and upcoming M5 Tauri v2 shell.
+
+---
+
+### `DEC-022` — Shared Pure-Rust Core (`crates/linguae-core`) & Standalone Zero-WebView Desktop App (`crates/linguae-tui`)
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** Alongside the Web/PWA and Tauri v2 apps, the user explicitly requested a **complete non-web desktop application** (pure Rust TUI/CLI with zero browser, zero WebView, and zero Node.js runtime).
+- **Decision:** Add a Cargo workspace (`Cargo.toml`) at the repo root containing:
+  - **`crates/linguae-core`** — shared pure-Rust domain engine implementing exact `schemaVersion: 1` parity with `src/core/` (`.linguae.md`, `.linguae-dict.yaml`/`.json`, safe import + local-only `LocalConflict`, WebDAV sync via `reqwest`+`rustls`, Wiktionary REST v1, StarDict `.dict.dz` via `flate2`, and `LocalFileStorage`).
+  - **`crates/linguae-tui`** — standalone desktop binary **`linguae`** providing both a full interactive **`ratatui` + `crossterm`** terminal UI (enforcing every `AGENTS.md` invariant, including pure clean reading default `OFF`, read-only popover, exact UI labels `Explanation` / `Here:` / `Details` / `Edit` / `Import explanation from…` / `Edit text`) and a scriptable **`clap`** CLI (`import`, `sync`, `texts`, `dict`, `conflicts`, `config`).
+- **Alternatives Considered:** Separate duplicate logic inside Tauri only; pure-Rust GUI framework (egui/iced) requiring a second independent GUI codebase.
+- **Consequences:** Desktop users get a fast standalone zero-WebView binary **and** Tauri v2 reuses `crates/linguae-core` directly for OS storage and zero-CORS HTTP. Both share the exact same OS data folder (`dirs::data_dir()/linguae`) and WebDAV schema.
+
+---
+
+### `DEC-023` — M5 Cross-Platform Packaging (`vite-plugin-pwa`, Tauri v2, GitHub Actions CI/Release)
+- **Status:** Approved
+- **Date:** 2026-12-30
+- **Context:** Completing M5 requires offline iPhone Private Home Screen PWA packaging (no Apple Developer account, no public server), Tauri v2 native desktop/Android scaffolding, and automated builds for Windows (`.exe`/`.msi`), macOS (`.dmg`), Linux, and Android (`.apk`).
+- **Decision:**
+  - **iOS Private PWA**: Use **`vite-plugin-pwa`** (`generateSW`, `registerType: 'autoUpdate'`, standalone manifest, branded icons, `navigator.storage.persist()`) with self-hosting instructions in [pwa-hosting.md](./pwa-hosting.md).
+  - **Tauri v2 Shell (`src-tauri/`)**: Minimal Rust host registering native `reqwest` HTTP proxy (zero CORS) and `LocalFileStorage` commands reused directly from `crates/linguae-core`, paired with `src/platform/tauri/` (`TauriStorage`, `TauriHttp`). Auto-selected at runtime via `isTauriRuntime()`.
+  - **CI & Releases**: Add `.github/workflows/ci.yml` (web + Rust workspace verification on push/PR) and `.github/workflows/release.yml` (building standalone `linguae` TUI/CLI binaries, Tauri desktop installers, Android `.apk`, and `linguae-pwa-dist.tar.gz` on `v*` tags / manual dispatch).
+- **Alternatives Considered:** Manual local builds on each target OS only; requiring a paid Apple Developer account for native iOS builds.
+- **Consequences:** Every target platform builds reproducibly without locking the user into paid app stores or public cloud hosting.
