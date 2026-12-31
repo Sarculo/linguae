@@ -1,7 +1,7 @@
 # Status & Roadmap — Linguae
 
 **Last Updated:** 2026-12-31
-**Current Phase:** Post-`v1.0.2` — General **`Notes`** with position-based `[^id]` footnote citations (`*`) and word popover UX refinements (`2a`–`2f`)
+**Current Phase:** **`v1.1.0`** — General **`Notes`** with position-based `[^id]` footnote citations (`*`) and word popover UX refinements (`2a`–`2f`)
 
 ## 1. Current Status
 
@@ -36,11 +36,11 @@
   - Custom Windows WiX `src-tauri/windows/main.wxs` and NSIS `src-tauri/windows/installer-hooks.nsh` fixing custom-dir uninstall, active process termination, and legacy `linguae-tauri.exe` cleanup (`DEC-026`).
   - Case-insensitive desktop asset matching in `updater.rs` (`Linguae_*` and `linguae_*`).
   - Fixed Android CI job in `.github/workflows/release.yml` by replacing deprecated `android-actions/setup-android@v3` with the preinstalled `sdkmanager`.
-- **Post-`v1.0.2` (`DEC-027`)**:
+- **`v1.1.0` (`DEC-027`)**:
   - General **`Notes`** collection (`Header` + `Content`, synced & locally cached via `<webdav-root>/notes/<id>.json`, IndexedDB `DB_VERSION = 2`, `LocalFileStorage`, Tauri IPC, and `NotesView`).
   - Position-based `[^id]` footnote citations across TS and Rust (`markup`, `editor`, `validator`, `TUI`), fixed-position **`* Note`** button in `ReaderView`, clickable superscript **`*`** pill markers, and draggable **`NoteCitationPopover`** (`New Note` / `Attach Existing Note`).
   - Word popover UX fixes (`2a`–`2f`): removed `"Not annotated yet"` copy, renamed `Headword (Lemma)` → `Headword`, unannotated words open directly into `Add Note` with `Link Existing Headword` at bottom, blank `Headword` defaults to selected word on save, removed `Explanation`/`Here:` placeholders, and replaced auto-popping lists with explicit right-side triangle buttons (`▾` / `▴`).
-- **Verified (post-`v1.0.2`):**
+- **Verified (`v1.1.0`):**
   - Web/PWA: `npm run typecheck` (0 errors), `npm test` (**9/9 files, 50/50 tests passing**), `npm run build` (PWA clean), and `VITE_DISABLE_PWA=true npm run build` (clean Tauri build, no `registerSW.js`).
   - Rust workspace: `cargo test --offline --workspace` (**9/9 tests passing**: 7 in `linguae-core`, 2 in `linguae-tui`) and `cargo check --offline --workspace` (0 warnings, including `src-tauri`).
 

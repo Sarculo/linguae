@@ -12,7 +12,7 @@ It combines two focused tools:
 - **First-class AI authoring**: External AI agents can author complete annotated texts (`.linguae.md`) and Personal Dictionary batches (`.linguae-dict.yaml` / `.json`) using human-readable, offset-free markup.
 - **Safe imports**: Missing dictionary entries are added automatically; conflicting explanations are never silently overwritten and appear as local-only conflicts (never synced to WebDAV).
 - **Local-first with WebDAV sync**: Data lives locally on every device and syncs via your own WebDAV server.
-- **Cross-platform (`v1.0.2`)**:
+- **Cross-platform (`v1.1.0`)**:
   - **Desktop (non-web, zero WebView)**: Standalone pure-Rust binary `linguae` (`crates/linguae-tui`) with interactive `ratatui` TUI + scriptable `clap` CLI.
   - **Desktop & Android GUI**: Shared web core wrapped in **Tauri v2** (`src-tauri/`) reusing `crates/linguae-core`.
   - **iPhone (iOS)**: **Private Home Screen PWA** (`vite-plugin-pwa`, offline Service Worker — no paid Apple Developer account and no public web server required). See [docs/pwa-hosting.md](./docs/pwa-hosting.md).
@@ -35,7 +35,7 @@ Before making any design or code change, read [AGENTS.md](./AGENTS.md) and the d
 
 ## Project Status
 
-**`v1.0.2` complete** — **M1–M5 + standalone pure-Rust desktop TUI/CLI**, multi-file import, draggable popover, SHA-256 self-updater, **`Linguae`** display branding, Tauri Service Worker eviction fix, and Windows MSI/NSIS uninstaller fixes. GitHub Actions workflows build Windows, macOS, Linux, Android (`.apk`), standalone `linguae` binaries, and the iOS PWA bundle automatically. See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md).
+**`v1.1.0` complete** — **M1–M5 + standalone pure-Rust desktop TUI/CLI**, multi-file import, draggable popover, SHA-256 self-updater, **`Linguae`** display branding, Tauri Service Worker eviction fix, Windows MSI/NSIS uninstaller fixes, synced **`Notes`** with position-based `[^id]` footnote citations (`*`), and refined word popover UX (`2a`–`2f`). GitHub Actions workflows build Windows, macOS, Linux, Android (`.apk`), standalone `linguae` binaries, and the iOS PWA bundle automatically. See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md).
 
 ## Quick Start
 

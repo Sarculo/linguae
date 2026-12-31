@@ -197,7 +197,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [webdavPassword, setWebdavPassword] = useState('');
   const [githubToken, setGithubToken] = useState('');
-  const [appVersion, setAppVersion] = useState('1.0.2');
+  const [appVersion, setAppVersion] = useState('1.1.0');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle');
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
