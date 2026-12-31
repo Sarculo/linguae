@@ -155,6 +155,21 @@ pub struct ProposedDictionaryEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct ProposedNoteEntry {
+    pub header: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProposedCitedNote {
+    pub citation_id: String,
+    pub header: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct TextSyncRecord {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]

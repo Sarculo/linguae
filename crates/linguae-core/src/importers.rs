@@ -1,7 +1,7 @@
-use crate::markup::validate_markup_against_annotations;
+use crate::markup::validate_markup_against_annotations_and_notes;
 use crate::models::{
-    now_iso_utc, ProposedDictionaryEntry, TextAnnotation, TextDocument, ValidationIssue,
-    ValidationSeverity,
+    now_iso_utc, ProposedCitedNote, ProposedDictionaryEntry, ProposedNoteEntry, TextAnnotation,
+    TextDocument, TextNoteCitation, ValidationIssue, ValidationSeverity,
 };
 use crate::normalize::{
     normalize_headword_display, normalize_headword_key, normalize_language_code,
@@ -15,6 +15,7 @@ pub struct ParseAnnotatedTextResult {
     pub ok: bool,
     pub document: Option<TextDocument>,
     pub proposed_dictionary_entries: Vec<ProposedDictionaryEntry>,
+    pub proposed_notes: Vec<ProposedCitedNote>,
     pub issues: Vec<ValidationIssue>,
 }
 
@@ -23,6 +24,13 @@ pub struct ParseDictionaryBatchResult {
     pub ok: bool,
     pub language: Option<String>,
     pub entries: Vec<ProposedDictionaryEntry>,
+    pub issues: Vec<ValidationIssue>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ParseNotesBatchResult {
+    pub ok: bool,
+    pub notes: Vec<ProposedNoteEntry>,
     pub issues: Vec<ValidationIssue>,
 }
 
@@ -68,6 +76,7 @@ pub fn parse_annotated_text_file(
 ) -> ParseAnnotatedTextResult {
     let mut issues = Vec::new();
     let mut proposed = Vec::new();
+    let mut proposed_notes = Vec::new();
     let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
 
     if !normalized.starts_with("---\n") {
@@ -85,6 +94,7 @@ pub fn parse_annotated_text_file(
             ok: false,
             document: None,
             proposed_dictionary_entries: proposed,
+            proposed_notes,
             issues,
         };
     }
@@ -99,6 +109,7 @@ pub fn parse_annotated_text_file(
             ok: false,
             document: None,
             proposed_dictionary_entries: proposed,
+            proposed_notes,
             issues,
         };
     };
@@ -117,6 +128,7 @@ pub fn parse_annotated_text_file(
                 ok: false,
                 document: None,
                 proposed_dictionary_entries: proposed,
+                proposed_notes,
                 issues,
             };
         }
@@ -131,6 +143,7 @@ pub fn parse_annotated_text_file(
             ok: false,
             document: None,
             proposed_dictionary_entries: proposed,
+            proposed_notes,
             issues,
         };
     };
@@ -163,24 +176,44 @@ pub fn parse_annotated_text_file(
 
     let source = opt_trimmed_str(fm_map.get(Value::String("source".into())));
 
-    let delim_idx = rest_lines
-        .iter()
-        .position(|line| line.trim() == "---annotations---");
-    let body_raw = match delim_idx {
-        Some(idx) => rest_lines[..idx].join("\n"),
+    let mut delimiters: Vec<(&str, usize)> = Vec::new();
+    for (idx, line) in rest_lines.iter().enumerate() {
+        let trimmed = line.trim();
+        if trimmed == "---annotations---" {
+            delimiters.push(("annotations", idx));
+        } else if trimmed == "---notes---" {
+            delimiters.push(("notes", idx));
+        }
+    }
+
+    let body_raw = match delimiters.first() {
+        Some((_, idx)) => rest_lines[..*idx].join("\n"),
         None => rest_lines.join("\n"),
     };
     let body_markup = body_raw
         .trim_start_matches('\n')
         .trim_end_matches('\n')
         .to_string();
-    let ann_yaml = match delim_idx {
-        Some(idx) => rest_lines[idx + 1..].join("\n").trim().to_string(),
-        None => String::new(),
-    };
+
+    let mut ann_yaml = String::new();
+    let mut notes_yaml = String::new();
+    for i in 0..delimiters.len() {
+        let (kind, start) = delimiters[i];
+        let end = delimiters
+            .get(i + 1)
+            .map(|(_, idx)| *idx)
+            .unwrap_or(rest_lines.len());
+        let block = rest_lines[start + 1..end].join("\n").trim().to_string();
+        if kind == "annotations" {
+            ann_yaml = block;
+        } else {
+            notes_yaml = block;
+        }
+    }
 
     let now = now_override.map(|s| s.to_string()).unwrap_or_else(now_iso_utc);
     let mut annotations: BTreeMap<String, TextAnnotation> = BTreeMap::new();
+    let mut note_citations: BTreeMap<String, TextNoteCitation> = BTreeMap::new();
 
     if !ann_yaml.is_empty() {
         let ann_val: Value = match serde_yaml::from_str(&ann_yaml) {
@@ -194,6 +227,7 @@ pub fn parse_annotated_text_file(
                     ok: false,
                     document: None,
                     proposed_dictionary_entries: proposed,
+                    proposed_notes,
                     issues,
                 };
             }
@@ -209,6 +243,7 @@ pub fn parse_annotated_text_file(
                     ok: false,
                     document: None,
                     proposed_dictionary_entries: proposed,
+                    proposed_notes,
                     issues,
                 };
             };
@@ -276,8 +311,82 @@ pub fn parse_annotated_text_file(
         }
     }
 
-    let markup_issues =
-        validate_markup_against_annotations(&body_markup, annotations.keys().map(|s| s.as_str()));
+    if !notes_yaml.is_empty() {
+        let notes_val: Value = match serde_yaml::from_str(&notes_yaml) {
+            Ok(v) => v,
+            Err(err) => {
+                issues.push(issue_err(
+                    "INVALID_NOTES_YAML",
+                    format!("Invalid notes YAML: {err}"),
+                ));
+                return ParseAnnotatedTextResult {
+                    ok: false,
+                    document: None,
+                    proposed_dictionary_entries: proposed,
+                    proposed_notes,
+                    issues,
+                };
+            }
+        };
+
+        if !notes_val.is_null() {
+            let Some(notes_map) = notes_val.as_mapping() else {
+                issues.push(issue_err(
+                    "INVALID_NOTES_BLOCK",
+                    "The ---notes--- block must be a YAML mapping keyed by note citation ID.",
+                ));
+                return ParseAnnotatedTextResult {
+                    ok: false,
+                    document: None,
+                    proposed_dictionary_entries: proposed,
+                    proposed_notes,
+                    issues,
+                };
+            };
+
+            for (raw_key, raw_val) in notes_map {
+                let citation_id = yaml_key_to_string(raw_key);
+                note_citations.insert(
+                    citation_id.clone(),
+                    TextNoteCitation {
+                        note_id: None,
+                        created_at: now.clone(),
+                        updated_at: now.clone(),
+                    },
+                );
+                let Some(entry_map) = raw_val.as_mapping() else {
+                    issues.push(issue_err(
+                        "INVALID_NOTE_ENTRY",
+                        format!("Note citation \"{citation_id}\" must be a YAML mapping."),
+                    ));
+                    continue;
+                };
+                let Some(header) = opt_trimmed_str(entry_map.get(Value::String("header".into())))
+                else {
+                    issues.push(issue_err(
+                        "MISSING_NOTE_HEADER",
+                        format!(
+                            "Note citation \"{citation_id}\" must include a non-empty string \"header\"."
+                        ),
+                    ));
+                    continue;
+                };
+                let content = opt_trimmed_str(entry_map.get(Value::String("content".into())))
+                    .unwrap_or_default();
+                proposed_notes.push(ProposedCitedNote {
+                    citation_id,
+                    header,
+                    content,
+                });
+            }
+        }
+    }
+
+    let markup_issues = validate_markup_against_annotations_and_notes(
+        &body_markup,
+        annotations.keys().map(|s| s.as_str()),
+        note_citations.keys().map(|s| s.as_str()),
+    );
     issues.extend(markup_issues);
 
     let has_error = issues
@@ -288,6 +397,7 @@ pub fn parse_annotated_text_file(
             ok: false,
             document: None,
             proposed_dictionary_entries: proposed,
+            proposed_notes,
             issues,
         };
     }
@@ -303,7 +413,7 @@ pub fn parse_annotated_text_file(
         source,
         body_markup,
         annotations,
-        note_citations: BTreeMap::new(),
+        note_citations,
         created_at: now.clone(),
         updated_at: now,
         deleted_at: None,
@@ -313,6 +423,7 @@ pub fn parse_annotated_text_file(
         ok: true,
         document: Some(doc),
         proposed_dictionary_entries: proposed,
+        proposed_notes,
         issues,
     }
 }
@@ -490,6 +601,144 @@ pub fn parse_dictionary_batch_file(raw: &str, format: &str) -> ParseDictionaryBa
         ok: !has_error && language.is_some(),
         language,
         entries,
+        issues,
+    }
+}
+
+pub fn parse_notes_batch_file(raw: &str, format: &str) -> ParseNotesBatchResult {
+    let mut issues = Vec::new();
+    let mut notes = Vec::new();
+    let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
+    let trimmed = normalized.trim();
+
+    if trimmed.is_empty() {
+        issues.push(issue_err("EMPTY_FILE", "Notes batch file is empty."));
+        return ParseNotesBatchResult {
+            ok: false,
+            notes,
+            issues,
+        };
+    }
+
+    let effective_fmt = match format {
+        "yaml" | "json" => format,
+        _ => {
+            if trimmed.starts_with('{') || trimmed.starts_with('[') {
+                "json"
+            } else {
+                "yaml"
+            }
+        }
+    };
+
+    let value: serde_json::Value = if effective_fmt == "json" {
+        match serde_json::from_str(trimmed) {
+            Ok(v) => v,
+            Err(err) => {
+                issues.push(issue_err("INVALID_JSON", format!("Invalid JSON: {err}")));
+                return ParseNotesBatchResult {
+                    ok: false,
+                    notes,
+                    issues,
+                };
+            }
+        }
+    } else {
+        match serde_yaml::from_str(trimmed) {
+            Ok(v) => v,
+            Err(err) => {
+                issues.push(issue_err("INVALID_YAML", format!("Invalid YAML: {err}")));
+                return ParseNotesBatchResult {
+                    ok: false,
+                    notes,
+                    issues,
+                };
+            }
+        }
+    };
+
+    let Some(obj) = value.as_object() else {
+        issues.push(issue_err(
+            "INVALID_BATCH_ROOT",
+            "Notes batch must be an object containing a \"notes\" array.",
+        ));
+        return ParseNotesBatchResult {
+            ok: false,
+            notes,
+            issues,
+        };
+    };
+
+    let Some(arr) = obj.get("notes").and_then(|v| v.as_array()) else {
+        issues.push(issue_err(
+            "INVALID_NOTES_LIST",
+            "Notes batch must include a \"notes\" array.",
+        ));
+        return ParseNotesBatchResult {
+            ok: false,
+            notes,
+            issues,
+        };
+    };
+
+    let mut seen: HashSet<String> = HashSet::new();
+    for (idx, item) in arr.iter().enumerate() {
+        let Some(note_obj) = item.as_object() else {
+            issues.push(issue_err(
+                "INVALID_NOTE_ENTRY",
+                format!("Note at index {idx} must be an object."),
+            ));
+            continue;
+        };
+
+        let Some(header) = note_obj
+            .get("header")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            issues.push(issue_err(
+                "MISSING_NOTE_HEADER",
+                format!("Note at index {idx} is missing \"header\"."),
+            ));
+            continue;
+        };
+
+        let content = note_obj
+            .get("content")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
+
+        let dedupe_key = format!("{}\n---\n{}", header.to_lowercase(), content);
+        if !seen.insert(dedupe_key) {
+            issues.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: "DUPLICATE_IN_BATCH".to_string(),
+                message: format!(
+                    "Duplicate note \"{header}\" in import batch; keeping first occurrence."
+                ),
+                line: None,
+                column: None,
+                annotation_id: None,
+                headword: None,
+            });
+            continue;
+        }
+
+        notes.push(ProposedNoteEntry {
+            header: header.to_string(),
+            content,
+        });
+    }
+
+    let has_error = issues
+        .iter()
+        .any(|i| i.severity == ValidationSeverity::Error);
+    ParseNotesBatchResult {
+        ok: !has_error,
+        notes,
         issues,
     }
 }

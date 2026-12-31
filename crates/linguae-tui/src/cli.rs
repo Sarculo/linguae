@@ -3,9 +3,9 @@ use linguae_core::{
     apply_dictionary_import, check_for_update, create_empty_dictionary_file,
     download_release_asset, lookup_all_providers, normalize_headword_display,
     normalize_headword_key, normalize_language_code, now_iso_utc, parse_annotated_text_file,
-    parse_dictionary_batch_file, resolve_local_conflict, run_sync, self_replace_tui_binary,
-    AppKind, ConflictResolution, DictionaryEntry, LocalFileStorage, WebDavClient, APP_VERSION,
-    SAMPLE_GERMAN_LINGUAE_MD,
+    parse_dictionary_batch_file, parse_notes_batch_file, resolve_local_conflict, run_sync,
+    self_replace_tui_binary, AppKind, ConflictResolution, DictionaryEntry, LocalFileStorage,
+    NoteItem, WebDavClient, APP_VERSION, SAMPLE_GERMAN_LINGUAE_MD,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -70,6 +70,7 @@ pub enum ImportKind {
     Auto,
     Text,
     Dict,
+    Notes,
 }
 
 #[derive(Subcommand, Debug)]
@@ -150,9 +151,19 @@ pub fn import_file(
     let effective_kind = match kind {
         ImportKind::Text => ImportKind::Text,
         ImportKind::Dict => ImportKind::Dict,
+        ImportKind::Notes => ImportKind::Notes,
         ImportKind::Auto => {
             let lower = source_label.to_lowercase();
-            if lower.ends_with(".yaml") || lower.ends_with(".yml") || lower.ends_with(".json") {
+            if lower.contains("linguae-notes")
+                || ((lower.ends_with(".yaml") || lower.ends_with(".yml") || lower.ends_with(".json"))
+                    && raw.contains("\"notes\"")
+                    && !raw.contains("\"entries\""))
+                || ((lower.ends_with(".yaml") || lower.ends_with(".yml"))
+                    && raw.lines().any(|l| l.trim_start().starts_with("notes:"))
+                    && !raw.lines().any(|l| l.trim_start().starts_with("entries:")))
+            {
+                ImportKind::Notes
+            } else if lower.ends_with(".yaml") || lower.ends_with(".yml") || lower.ends_with(".json") {
                 ImportKind::Dict
             } else {
                 ImportKind::Text
@@ -172,7 +183,7 @@ pub fn import_file(
                     .join("\n");
                 return Err(format!("Text import failed:\n{errs}"));
             }
-            let doc = parsed.document.unwrap();
+            let mut doc = parsed.document.unwrap();
             let now = now_iso_utc();
             let existing = storage
                 .get_dictionary(&doc.language)?
@@ -183,6 +194,37 @@ pub fn import_file(
                 &source_label,
                 Some(&now),
             );
+            let mut notes_added = 0usize;
+            if !parsed.proposed_notes.is_empty() {
+                let mut existing_notes = storage.list_notes(false)?;
+                for pn in &parsed.proposed_notes {
+                    let existing_match = existing_notes.iter().find(|n| {
+                        n.header.trim().eq_ignore_ascii_case(pn.header.trim())
+                            && n.content.trim() == pn.content.trim()
+                    });
+                    let note_id = if let Some(found) = existing_match {
+                        found.id.clone()
+                    } else {
+                        let new_note = NoteItem {
+                            schema_version: 1,
+                            id: uuid::Uuid::new_v4().to_string(),
+                            header: pn.header.clone(),
+                            content: pn.content.clone(),
+                            created_at: now.clone(),
+                            updated_at: now.clone(),
+                            deleted_at: None,
+                        };
+                        storage.put_note(&new_note, true)?;
+                        let nid = new_note.id.clone();
+                        existing_notes.push(new_note);
+                        notes_added += 1;
+                        nid
+                    };
+                    if let Some(cit) = doc.note_citations.get_mut(&pn.citation_id) {
+                        cit.note_id = Some(note_id);
+                    }
+                }
+            }
             storage.put_text(&doc, true)?;
             if merged.summary.added > 0 || merged.summary.details_filled > 0 {
                 storage.put_dictionary(&merged.dictionary, true)?;
@@ -191,14 +233,56 @@ pub fn import_file(
                 storage.add_conflicts(&merged.new_conflicts)?;
             }
             Ok(format!(
-                "Imported text \"{}\" ({}) [id={}]. Dictionary: +{} added, {} details filled, {} unchanged, {} local-only conflicts.",
+                "Imported text \"{}\" ({}) [id={}]. Dictionary: +{} added, {} details filled, {} unchanged, {} local-only conflicts. Notes: +{} added.",
                 doc.title,
                 doc.language,
                 doc.id,
                 merged.summary.added,
                 merged.summary.details_filled,
                 merged.summary.unchanged,
-                merged.summary.conflicts
+                merged.summary.conflicts,
+                notes_added
+            ))
+        }
+        ImportKind::Notes => {
+            let parsed = parse_notes_batch_file(&raw, "auto");
+            if !parsed.ok {
+                let errs = parsed
+                    .issues
+                    .iter()
+                    .map(|i| format!("[{:?}] {}", i.severity, i.message))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                return Err(format!("Notes batch import failed:\n{errs}"));
+            }
+            let now = now_iso_utc();
+            let mut existing_notes = storage.list_notes(false)?;
+            let mut added = 0usize;
+            let mut unchanged = 0usize;
+            for pn in &parsed.notes {
+                let exists = existing_notes.iter().any(|n| {
+                    n.header.trim().eq_ignore_ascii_case(pn.header.trim())
+                        && n.content.trim() == pn.content.trim()
+                });
+                if exists {
+                    unchanged += 1;
+                    continue;
+                }
+                let new_note = NoteItem {
+                    schema_version: 1,
+                    id: uuid::Uuid::new_v4().to_string(),
+                    header: pn.header.clone(),
+                    content: pn.content.clone(),
+                    created_at: now.clone(),
+                    updated_at: now.clone(),
+                    deleted_at: None,
+                };
+                storage.put_note(&new_note, true)?;
+                existing_notes.push(new_note);
+                added += 1;
+            }
+            Ok(format!(
+                "Imported notes batch: +{added} added, {unchanged} unchanged."
             ))
         }
         ImportKind::Dict => {

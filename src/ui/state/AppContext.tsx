@@ -20,6 +20,7 @@ import {
   normalizeLanguageCode,
   parseAnnotatedTextFile,
   parseDictionaryBatchFile,
+  parseNotesBatchFile,
   removeAnnotationFromMarkup,
   removeNoteCitationFromMarkup,
   resolveLocalConflict,
@@ -63,6 +64,7 @@ export interface TextImportOutcome {
   detailsFilled: number;
   unchangedEntries: number;
   conflictsFlagged: number;
+  notesAdded: number;
 }
 
 export interface DictImportOutcome {
@@ -73,6 +75,13 @@ export interface DictImportOutcome {
   detailsFilled: number;
   unchangedEntries: number;
   conflictsFlagged: number;
+}
+
+export interface NotesImportOutcome {
+  ok: boolean;
+  issues: ValidationIssue[];
+  notesAdded: number;
+  notesUnchanged: number;
 }
 
 export interface UpsertAnnotationInput {
@@ -130,6 +139,11 @@ export interface AppContextValue {
     sourceLabel: string,
     format?: 'yaml' | 'json' | 'auto',
   ) => Promise<DictImportOutcome>;
+  importNotesBatch: (
+    raw: string,
+    sourceLabel: string,
+    format?: 'yaml' | 'json' | 'auto',
+  ) => Promise<NotesImportOutcome>;
 
   upsertAnnotation: (input: UpsertAnnotationInput) => Promise<{ ok: boolean; error?: string; annotationId?: string }>;
   removeAnnotation: (textId: string, annotationId: string) => Promise<void>;
@@ -197,7 +211,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [webdavPassword, setWebdavPassword] = useState('');
   const [githubToken, setGithubToken] = useState('');
-  const [appVersion, setAppVersion] = useState('1.1.0');
+  const [appVersion, setAppVersion] = useState('1.1.1');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle');
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
@@ -354,6 +368,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
           detailsFilled: 0,
           unchangedEntries: 0,
           conflictsFlagged: 0,
+          notesAdded: 0,
         };
       }
 
@@ -365,7 +380,46 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
         now,
       });
 
-      await storage.putText(parsed.document, { markDirty: true });
+      let notesAdded = 0;
+      let docToSave: TextDocument = parsed.document;
+      if (parsed.proposedNotes.length > 0) {
+        const existingNotes = await storage.listNotes(false);
+        const nextCitations = { ...(docToSave.noteCitations ?? {}) };
+        for (const pn of parsed.proposedNotes) {
+          const match = existingNotes.find(
+            (n) =>
+              n.header.trim().toLowerCase() === pn.header.trim().toLowerCase() &&
+              n.content.trim() === pn.content.trim(),
+          );
+          let noteId: string;
+          if (match) {
+            noteId = match.id;
+          } else {
+            const newNote: NoteItem = {
+              schemaVersion: 1,
+              id: crypto.randomUUID(),
+              header: pn.header,
+              content: pn.content,
+              createdAt: now,
+              updatedAt: now,
+              deletedAt: null,
+            };
+            await storage.putNote(newNote, { markDirty: true });
+            existingNotes.push(newNote);
+            noteId = newNote.id;
+            notesAdded++;
+          }
+          const prevCit = nextCitations[pn.citationId];
+          nextCitations[pn.citationId] = {
+            noteId,
+            createdAt: prevCit?.createdAt ?? now,
+            updatedAt: now,
+          };
+        }
+        docToSave = { ...docToSave, noteCitations: nextCitations };
+      }
+
+      await storage.putText(docToSave, { markDirty: true });
       if (mergeResult.summary.added > 0 || mergeResult.summary.detailsFilled > 0) {
         await storage.putDictionary(mergeResult.dictionary, { markDirty: true });
       }
@@ -376,12 +430,68 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       await refreshAll();
       return {
         ok: true,
-        document: parsed.document,
+        document: docToSave,
         issues: parsed.issues,
         addedEntries: mergeResult.summary.added,
         detailsFilled: mergeResult.summary.detailsFilled,
         unchangedEntries: mergeResult.summary.unchanged,
         conflictsFlagged: mergeResult.summary.conflicts,
+        notesAdded,
+      };
+    },
+    [storage, refreshAll],
+  );
+
+  const importNotesBatch = useCallback(
+    async (
+      raw: string,
+      _sourceLabel: string,
+      format: 'yaml' | 'json' | 'auto' = 'auto',
+    ): Promise<NotesImportOutcome> => {
+      const now = new Date().toISOString();
+      const parsed = parseNotesBatchFile(raw, { format });
+      if (!parsed.ok) {
+        return {
+          ok: false,
+          issues: parsed.issues,
+          notesAdded: 0,
+          notesUnchanged: 0,
+        };
+      }
+
+      const existingNotes = await storage.listNotes(false);
+      let notesAdded = 0;
+      let notesUnchanged = 0;
+      for (const pn of parsed.notes) {
+        const match = existingNotes.find(
+          (n) =>
+            n.header.trim().toLowerCase() === pn.header.trim().toLowerCase() &&
+            n.content.trim() === pn.content.trim(),
+        );
+        if (match) {
+          notesUnchanged++;
+          continue;
+        }
+        const newNote: NoteItem = {
+          schemaVersion: 1,
+          id: crypto.randomUUID(),
+          header: pn.header,
+          content: pn.content,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        };
+        await storage.putNote(newNote, { markDirty: true });
+        existingNotes.push(newNote);
+        notesAdded++;
+      }
+
+      await refreshAll();
+      return {
+        ok: true,
+        issues: parsed.issues,
+        notesAdded,
+        notesUnchanged,
       };
     },
     [storage, refreshAll],
@@ -1002,6 +1112,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       loadSampleText,
       importAnnotatedText,
       importDictionaryBatch,
+      importNotesBatch,
       upsertAnnotation,
       removeAnnotation,
       upsertDictionaryEntry,
@@ -1051,6 +1162,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       loadSampleText,
       importAnnotatedText,
       importDictionaryBatch,
+      importNotesBatch,
       upsertAnnotation,
       removeAnnotation,
       upsertDictionaryEntry,

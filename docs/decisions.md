@@ -343,3 +343,16 @@ This file records every significant product and technical decision — **Approve
   - Pressing the configured shortcut (default `Enter`) opens the `Add Note` popover for the selected phrase and clears the selection; `Escape` or collapsing the selection dismisses the hint.
   - Persist `annotatePhraseShortcut` in `AppSettings` (TS + Rust `linguae-core`, default `"Enter"`), configurable under **Settings → Reading Preferences** via a key-capture input (`Annotate Selected Phrase Shortcut`) with a **`Reset`** button.
 - **Consequences:** Selecting phrases no longer shifts reading layout and supports fast keyboard-driven annotation with user-customizable bindings.
+
+---
+
+### `DEC-029` — AI Import Formats for Notes (`---notes---` & `.linguae-notes.yaml` / `.json`) (`v1.1.1`)
+- **Status:** Approved
+- **Date:** 2026-12-31
+- **Context:** With the **`Notes`** feature and position-based `[^id]` footnote citations shipped in `v1.1.0`, the user asked to update the AI authoring instructions to cover Notes and ship a new release.
+- **Decision:**
+  - Extend `.linguae.md` parsing in both TypeScript (`src/core/importers/textImporter.ts`) and Rust (`crates/linguae-core/src/importers.rs`) to accept an optional `---notes---` YAML block keyed by citation ID (`header` + optional `content`), supporting either block order alongside `---annotations---` and cross-checking all `[^id]` markers via `validateMarkupAgainstAnnotations` / `validate_markup_against_annotations_and_notes`.
+  - Add standalone Notes batch parsing (`parseNotesBatchFile` / `parse_notes_batch_file`) for `.linguae-notes.yaml` / `.json` (`{ notes: [{ header, content }] }`), wired into **`ImportView`** (`Notes Batch (.yaml / .json)` tab), `AppContext`, and the Rust CLI (`linguae import --kind notes` + auto-detection).
+  - Deduplicate safely without overwriting existing user notes: reuse an existing active note only when both `header` (case-insensitive trimmed) and `content` (trimmed) match; otherwise create a new `NoteItem`.
+  - Update [ai-authoring-instructions.md](./ai-authoring-instructions.md) and [formats.md](./formats.md) with full rules, examples, self-checks, and prompt template covering Notes.
+- **Consequences:** External AI agents can author both inline footnote-cited Notes inside `.linguae.md` and standalone Notes batches cleanly with zero manual wiring.

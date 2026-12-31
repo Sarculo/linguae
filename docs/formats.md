@@ -8,10 +8,11 @@ Designed so humans and AI agents **never** have to count character offsets (`DEC
 
 ### Structure
 
-A `.linguae.md` file has three sections:
+A `.linguae.md` file has:
 1. **YAML frontmatter** delimited by `---` lines.
-2. **Annotated body text** using `{{surface|id}}` inline span markers.
-3. **`---annotations---`** delimiter followed by a **YAML mapping** keyed by annotation ID.
+2. **Annotated body text** using `{{surface|id}}` inline word markers and optional `[^id]` footnote citations.
+3. Optional **`---annotations---`** delimiter followed by a **YAML mapping** keyed by annotation ID.
+4. Optional **`---notes---`** delimiter followed by a **YAML mapping** keyed by note citation ID (`header` + optional `content`). *(Either order is accepted after the body.)*
 
 ### Complete Example (German — inflection & separable verb)
 
@@ -154,6 +155,20 @@ Applies identically to dictionary entries arriving via **`.linguae.md`** *or* **
 
 Duplicate normalized headwords inside the *same* import batch produce a validation warning; the first entry wins or conflicts are flagged clearly.
 
+## 2.5 AI Standalone Notes Batch Format (`.linguae-notes.yaml` / `.linguae-notes.json`)
+
+Used when AI agents prepare standalone general **Notes** (grammar rules, cultural context, reading commentary) with no reading passage (`DEC-029`).
+
+```yaml
+notes:
+  - header: "German V2 Word Order"
+    content: |
+      In declarative main clauses, the conjugated verb stands in the second position.
+```
+
+JSON equivalent: `{ "notes": [{ "header": "...", "content": "..." }] }`.
+Each note has only `header` (required) and `content` (optional). Existing user notes are never silently overwritten; exact `header` (case-insensitive) + `content` matches are reused/deduplicated on import.
+
 ## 3. Canonical WebDAV JSON Files (`schemaVersion: 1`)
 
 These are written and synced by **Linguae** itself (humans and AI agents normally use Formats 1 & 2 above for authoring).
@@ -249,6 +264,7 @@ Write an annotated language-learning text in the Linguae `.linguae.md` format:
    - `here`: concise contextual meaning for this sentence, including why/how the word is inflected.
    - `explanation`: concise reusable dictionary definition for the `lemma`.
    - `details`: (optional, block scalar `|`) brief grammar notes, principal parts, IPA, or examples.
+4. (Optional) For broader grammar, cultural, or reading commentary not tied to a word definition, place a footnote citation `[^n1]` directly after the relevant word (**outside** `{{surface|id}}`) and add a `---notes---` YAML mapping with `header` and `content` (block scalar `|`).
 
 Topic / text request: <DESCRIBE TOPIC, LEVEL, LANGUAGE, LENGTH>
 ````

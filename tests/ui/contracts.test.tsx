@@ -493,4 +493,65 @@ describe('UI contracts (AGENTS.md invariants)', () => {
     await user.click(screen.getByRole('button', { name: 'Save Preferences' }));
     expect((await storage.getSettings()).annotatePhraseShortcut).toBe('Enter');
   });
+
+  it('imports inline ---notes--- in .linguae.md and standalone Notes batches via ImportView', async () => {
+    const user = userEvent.setup();
+    const storage = new MemoryStorage();
+    render(<App storage={storage} http={noopHttp} />);
+
+    const nav = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    await user.click(within(nav).getByRole('button', { name: 'Import' }));
+
+    // Import .linguae.md with ---notes---
+    const mdWithNote = `---
+title: Note Import Story
+language: de
+---
+
+Er {{ging|1}}[^n1] los.
+
+---annotations---
+1:
+  lemma: gehen
+  explanation: to go
+
+---notes---
+n1:
+  header: V2 Rule
+  content: Verb stands second in main clauses.
+`;
+    const pasteBox = screen.getByLabelText('Paste Contents');
+    fireEvent.change(pasteBox, { target: { value: mdWithNote } });
+    await user.click(screen.getByRole('button', { name: 'Import Pasted' }));
+
+    expect(await screen.findByText('Import Completed')).toBeInTheDocument();
+    expect(screen.getByText(/New Notes added: 1/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open Text' }));
+
+    // Clicking the imported superscript * displays the linked note
+    await user.click(await screen.findByRole('button', { name: 'Note: V2 Rule' }));
+    const noteDialog = await screen.findByRole('dialog', { name: 'V2 Rule' });
+    expect(within(noteDialog).getByText('Verb stands second in main clauses.')).toBeInTheDocument();
+    await user.click(within(noteDialog).getByRole('button', { name: 'Close' }));
+
+    // Import standalone Notes batch via the Notes Batch tab
+    await user.click(within(nav).getByRole('button', { name: 'Import' }));
+    await user.click(screen.getByRole('button', { name: 'Notes Batch (.yaml / .json)' }));
+    const notesBatch = `notes:
+  - header: Cultural Context
+    content: Informal greetings in southern Germany.
+  - header: V2 Rule
+    content: Verb stands second in main clauses.
+`;
+    fireEvent.change(screen.getByLabelText('Paste Contents'), { target: { value: notesBatch } });
+    await user.click(screen.getByRole('button', { name: 'Import Pasted' }));
+
+    expect(await screen.findByText(/New Notes added: 1/i)).toBeInTheDocument();
+    expect(screen.getByText(/Unchanged existing Notes: 1/i)).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
+
+    await user.click(within(nav).getByRole('button', { name: 'Notes' }));
+    expect(await screen.findByRole('heading', { name: 'Cultural Context' })).toBeInTheDocument();
+    expect(screen.getByText('V2 Rule')).toBeInTheDocument();
+  });
 });

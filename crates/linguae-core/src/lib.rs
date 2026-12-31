@@ -140,5 +140,34 @@ mod tests {
         assert_eq!(parsed_note.plain_text, "Er ging gestern.");
         assert_eq!(parsed_note.referenced_note_citation_ids, vec!["n1"]);
         assert_eq!(remove_note_citation_from_markup(&with_note, "n1"), markup);
+
+        let md_with_notes = r#"---
+title: Notes Test
+language: de
+---
+
+Er {{ging|1}}[^n1] los.
+
+---annotations---
+1:
+  lemma: gehen
+  explanation: to go
+
+---notes---
+n1:
+  header: V2 Rule
+  content: Verb stands second.
+"#;
+        let parsed_md = parse_annotated_text_file(md_with_notes, None, Some("nt1"));
+        assert!(parsed_md.ok);
+        assert_eq!(parsed_md.proposed_notes.len(), 1);
+        assert_eq!(parsed_md.proposed_notes[0].citation_id, "n1");
+        assert_eq!(parsed_md.proposed_notes[0].header, "V2 Rule");
+
+        let notes_yaml = "notes:\n  - header: One\n    content: Body one\n  - header: One\n    content: Body one\n";
+        let batch = parse_notes_batch_file(notes_yaml, "auto");
+        assert!(batch.ok);
+        assert_eq!(batch.notes.len(), 1);
+        assert_eq!(batch.issues.len(), 1);
     }
 }

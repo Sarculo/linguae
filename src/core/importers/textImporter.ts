@@ -6,9 +6,11 @@ import {
 } from '../dictionary';
 import { parseBodyMarkup, validateMarkupAgainstAnnotations } from '../markup';
 import type {
+  ProposedCitedNote,
   ProposedDictionaryEntry,
   TextAnnotation,
   TextDocument,
+  TextNoteCitation,
   ValidationIssue,
 } from '../models';
 
@@ -21,6 +23,7 @@ export interface ParseAnnotatedTextResult {
   ok: boolean;
   document?: TextDocument;
   proposedDictionaryEntries: ProposedDictionaryEntry[];
+  proposedNotes: ProposedCitedNote[];
   issues: ValidationIssue[];
 }
 
@@ -98,6 +101,7 @@ export function parseAnnotatedTextFile(
 ): ParseAnnotatedTextResult {
   const issues: ValidationIssue[] = [];
   const proposedDictionaryEntries: ProposedDictionaryEntry[] = [];
+  const proposedNotes: ProposedCitedNote[] = [];
   const normalized = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
   const fm = extractFrontmatter(normalized);
@@ -105,7 +109,7 @@ export function parseAnnotatedTextFile(
     if (fm.error) {
       issues.push(fm.error);
     }
-    return { ok: false, proposedDictionaryEntries, issues };
+    return { ok: false, proposedDictionaryEntries, proposedNotes, issues };
   }
 
   let frontmatterData: unknown;
@@ -118,7 +122,7 @@ export function parseAnnotatedTextFile(
       message: `Invalid frontmatter YAML: ${err instanceof Error ? err.message : String(err)}`,
       line: 2,
     });
-    return { ok: false, proposedDictionaryEntries, issues };
+    return { ok: false, proposedDictionaryEntries, proposedNotes, issues };
   }
 
   if (!isPlainObject(frontmatterData)) {
@@ -128,7 +132,7 @@ export function parseAnnotatedTextFile(
       message: 'Frontmatter must be a YAML mapping containing at least "title" and "language".',
       line: 2,
     });
-    return { ok: false, proposedDictionaryEntries, issues };
+    return { ok: false, proposedDictionaryEntries, proposedNotes, issues };
   }
 
   const title = trimOptionalString(frontmatterData.title);
@@ -177,26 +181,41 @@ export function parseAnnotatedTextFile(
 
   const source = trimOptionalString(frontmatterData.source);
 
-  // Split body and optional ---annotations--- block
+  // Split body and optional ---annotations--- / ---notes--- blocks (in either order)
   const restLines = fm.rest.split('\n');
-  let delimiterIndex = -1;
+  const delimiters: Array<{ kind: 'annotations' | 'notes'; index: number }> = [];
   for (let i = 0; i < restLines.length; i++) {
-    if (restLines[i]?.trim() === '---annotations---') {
-      delimiterIndex = i;
-      break;
+    const trimmed = restLines[i]?.trim();
+    if (trimmed === '---annotations---') {
+      delimiters.push({ kind: 'annotations', index: i });
+    } else if (trimmed === '---notes---') {
+      delimiters.push({ kind: 'notes', index: i });
     }
   }
 
+  const firstDelimIndex = delimiters.length > 0 ? delimiters[0]!.index : -1;
   const bodyMarkup =
-    delimiterIndex === -1
+    firstDelimIndex === -1
       ? stripWrapperBlankLines(fm.rest)
-      : stripWrapperBlankLines(restLines.slice(0, delimiterIndex).join('\n'));
-  const annotationsYaml =
-    delimiterIndex === -1 ? '' : restLines.slice(delimiterIndex + 1).join('\n').trim();
+      : stripWrapperBlankLines(restLines.slice(0, firstDelimIndex).join('\n'));
+
+  let annotationsYaml = '';
+  let notesYaml = '';
+  for (let i = 0; i < delimiters.length; i++) {
+    const cur = delimiters[i]!;
+    const end = i + 1 < delimiters.length ? delimiters[i + 1]!.index : restLines.length;
+    const content = restLines.slice(cur.index + 1, end).join('\n').trim();
+    if (cur.kind === 'annotations') {
+      annotationsYaml = content;
+    } else {
+      notesYaml = content;
+    }
+  }
 
   const now = options.now ?? new Date().toISOString();
   const annotations: Record<string, TextAnnotation> = {};
   const parsedKeys: string[] = [];
+  const parsedNoteKeys: string[] = [];
 
   if (annotationsYaml.length > 0) {
     let rawAnnotations: unknown;
@@ -208,7 +227,7 @@ export function parseAnnotatedTextFile(
         code: 'INVALID_ANNOTATIONS_YAML',
         message: `Invalid annotations YAML: ${err instanceof Error ? err.message : String(err)}`,
       });
-      return { ok: false, proposedDictionaryEntries, issues };
+      return { ok: false, proposedDictionaryEntries, proposedNotes, issues };
     }
 
     if (rawAnnotations !== null && rawAnnotations !== undefined) {
@@ -218,7 +237,7 @@ export function parseAnnotatedTextFile(
           code: 'INVALID_ANNOTATIONS_BLOCK',
           message: 'The ---annotations--- block must be a YAML mapping keyed by annotation ID.',
         });
-        return { ok: false, proposedDictionaryEntries, issues };
+        return { ok: false, proposedDictionaryEntries, proposedNotes, issues };
       }
 
       for (const [rawKey, rawValue] of Object.entries(rawAnnotations)) {
@@ -321,15 +340,84 @@ export function parseAnnotatedTextFile(
     }
   }
 
-  // Validate bodyMarkup and annotation ID cross-references
-  const markupIssues = validateMarkupAgainstAnnotations(bodyMarkup, parsedKeys);
+  if (notesYaml.length > 0) {
+    let rawNotes: unknown;
+    try {
+      rawNotes = parseYaml(notesYaml);
+    } catch (err) {
+      issues.push({
+        severity: 'error',
+        code: 'INVALID_NOTES_YAML',
+        message: `Invalid notes YAML: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      return { ok: false, proposedDictionaryEntries, proposedNotes, issues };
+    }
+
+    if (rawNotes !== null && rawNotes !== undefined) {
+      if (!isPlainObject(rawNotes)) {
+        issues.push({
+          severity: 'error',
+          code: 'INVALID_NOTES_BLOCK',
+          message: 'The ---notes--- block must be a YAML mapping keyed by note citation ID.',
+        });
+        return { ok: false, proposedDictionaryEntries, proposedNotes, issues };
+      }
+
+      for (const [rawKey, rawValue] of Object.entries(rawNotes)) {
+        const citationId = String(rawKey).trim();
+        parsedNoteKeys.push(citationId);
+
+        if (!isPlainObject(rawValue)) {
+          issues.push({
+            severity: 'error',
+            code: 'INVALID_NOTE_ENTRY',
+            message: `Note citation "${citationId}" must be a YAML mapping with "header" and optional "content".`,
+            annotationId: citationId,
+          });
+          continue;
+        }
+
+        if (typeof rawValue.header !== 'string' || rawValue.header.trim().length === 0) {
+          issues.push({
+            severity: 'error',
+            code: 'MISSING_NOTE_HEADER',
+            message: `Note citation "${citationId}" must include a non-empty string "header".`,
+            annotationId: citationId,
+          });
+          continue;
+        }
+
+        if (
+          rawValue.content !== undefined &&
+          rawValue.content !== null &&
+          typeof rawValue.content !== 'string'
+        ) {
+          issues.push({
+            severity: 'error',
+            code: 'INVALID_NOTE_FIELD',
+            message: `Note citation "${citationId}" field "content" must be a string.`,
+            annotationId: citationId,
+          });
+          continue;
+        }
+
+        proposedNotes.push({
+          citationId,
+          header: rawValue.header.trim(),
+          content: typeof rawValue.content === 'string' ? rawValue.content.trim() : '',
+        });
+      }
+    }
+  }
+
+  // Validate bodyMarkup, annotation IDs, and note citation IDs cross-references
+  const markupIssues = validateMarkupAgainstAnnotations(bodyMarkup, parsedKeys, parsedNoteKeys);
   issues.push(...markupIssues);
 
   // Also ensure body parser runs cleanly even if no annotations block exists
-  if (delimiterIndex === -1 && parsedKeys.length === 0) {
+  if (firstDelimIndex === -1 && parsedKeys.length === 0) {
     const parsed = parseBodyMarkup(bodyMarkup);
     if (parsed.referencedIds.length > 0 && markupIssues.length === 0) {
-      // Defensive guard; validateMarkupAgainstAnnotations already catches missing definitions.
       issues.push({
         severity: 'error',
         code: 'MISSING_ANNOTATIONS_BLOCK',
@@ -340,7 +428,7 @@ export function parseAnnotatedTextFile(
 
   const hasError = issues.some((issue) => issue.severity === 'error');
   if (hasError || !title || !language) {
-    return { ok: false, proposedDictionaryEntries, issues };
+    return { ok: false, proposedDictionaryEntries, proposedNotes, issues };
   }
 
   const generateId = options.generateId ?? defaultUuid;
@@ -355,6 +443,16 @@ export function parseAnnotatedTextFile(
     updatedAt: now,
     deletedAt: null,
   };
+  if (parsedNoteKeys.length > 0) {
+    const noteCitations: Record<string, TextNoteCitation> = {};
+    for (const cid of parsedNoteKeys) {
+      noteCitations[cid] = {
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
+    document.noteCitations = noteCitations;
+  }
   if (tags) {
     document.tags = tags;
   }
@@ -362,5 +460,5 @@ export function parseAnnotatedTextFile(
     document.source = source;
   }
 
-  return { ok: true, document, proposedDictionaryEntries, issues };
+  return { ok: true, document, proposedDictionaryEntries, proposedNotes, issues };
 }

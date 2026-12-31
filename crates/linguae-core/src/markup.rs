@@ -348,6 +348,14 @@ pub fn validate_markup_against_annotations<'a>(
     body_markup: &str,
     annotation_ids: impl IntoIterator<Item = &'a str>,
 ) -> Vec<ValidationIssue> {
+    validate_markup_against_annotations_and_notes(body_markup, annotation_ids, std::iter::empty())
+}
+
+pub fn validate_markup_against_annotations_and_notes<'a>(
+    body_markup: &str,
+    annotation_ids: impl IntoIterator<Item = &'a str>,
+    note_citation_ids: impl IntoIterator<Item = &'a str>,
+) -> Vec<ValidationIssue> {
     let parsed = parse_body_markup(body_markup);
     let mut issues = parsed.errors;
     let defined: HashSet<String> = annotation_ids.into_iter().map(|s| s.to_string()).collect();
@@ -376,6 +384,41 @@ pub fn validate_markup_against_annotations<'a>(
                 code: "UNUSED_ANNOTATION_DEFINITION".to_string(),
                 message: format!(
                     "Annotation ID \"{def_id}\" is defined but not referenced in the body text."
+                ),
+                line: None,
+                column: None,
+                annotation_id: Some(def_id.clone()),
+                headword: None,
+            });
+        }
+    }
+
+    let defined_notes: HashSet<String> = note_citation_ids.into_iter().map(|s| s.to_string()).collect();
+    let referenced_notes: HashSet<String> = parsed.referenced_note_citation_ids.iter().cloned().collect();
+
+    for ref_id in &parsed.referenced_note_citation_ids {
+        if !defined_notes.contains(ref_id) {
+            issues.push(ValidationIssue {
+                severity: ValidationSeverity::Error,
+                code: "MISSING_NOTE_CITATION_DEFINITION".to_string(),
+                message: format!(
+                    "Body references note citation \"[^{ref_id}]\", but no matching entry exists in ---notes---."
+                ),
+                line: None,
+                column: None,
+                annotation_id: Some(ref_id.clone()),
+                headword: None,
+            });
+        }
+    }
+
+    for def_id in &defined_notes {
+        if !referenced_notes.contains(def_id) {
+            issues.push(ValidationIssue {
+                severity: ValidationSeverity::Warning,
+                code: "UNUSED_NOTE_CITATION_DEFINITION".to_string(),
+                message: format!(
+                    "Note citation ID \"{def_id}\" is defined in ---notes--- but not referenced in the body text."
                 ),
                 line: None,
                 column: None,

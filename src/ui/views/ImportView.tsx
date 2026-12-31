@@ -25,6 +25,8 @@ interface BatchFileOutcome {
   detailsFilled: number;
   unchangedEntries: number;
   conflictsFlagged: number;
+  notesAdded: number;
+  notesUnchanged: number;
   issues: ValidationIssue[];
 }
 
@@ -38,6 +40,8 @@ interface BatchSummary {
   detailsFilled: number;
   unchangedEntries: number;
   conflictsFlagged: number;
+  notesAdded: number;
+  notesUnchanged: number;
   outcomes: BatchFileOutcome[];
 }
 
@@ -47,6 +51,8 @@ function summarizeOutcomes(outcomes: BatchFileOutcome[]): BatchSummary {
   let detailsFilled = 0;
   let unchangedEntries = 0;
   let conflictsFlagged = 0;
+  let notesAdded = 0;
+  let notesUnchanged = 0;
   let succeededCount = 0;
   let failedCount = 0;
 
@@ -63,6 +69,8 @@ function summarizeOutcomes(outcomes: BatchFileOutcome[]): BatchSummary {
     detailsFilled += out.detailsFilled;
     unchangedEntries += out.unchangedEntries;
     conflictsFlagged += out.conflictsFlagged;
+    notesAdded += out.notesAdded;
+    notesUnchanged += out.notesUnchanged;
   }
 
   return {
@@ -75,6 +83,8 @@ function summarizeOutcomes(outcomes: BatchFileOutcome[]): BatchSummary {
     detailsFilled,
     unchangedEntries,
     conflictsFlagged,
+    notesAdded,
+    notesUnchanged,
     outcomes,
   };
 }
@@ -92,10 +102,10 @@ function readFileAsText(file: File): Promise<string> {
 }
 
 export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
-  const { importAnnotatedText, importDictionaryBatch } = useApp();
+  const { importAnnotatedText, importDictionaryBatch, importNotesBatch } = useApp();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [mode, setMode] = useState<'text' | 'dict'>('text');
+  const [mode, setMode] = useState<'text' | 'dict' | 'notes'>('text');
   const [selectedFiles, setSelectedFiles] = useState<SelectedFileItem[]>([]);
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
   const [pastedRaw, setPastedRaw] = useState('');
@@ -154,9 +164,11 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
             detailsFilled: res.detailsFilled,
             unchangedEntries: res.unchangedEntries,
             conflictsFlagged: res.conflictsFlagged,
+            notesAdded: res.notesAdded,
+            notesUnchanged: 0,
             issues: res.issues,
           });
-        } else {
+        } else if (mode === 'dict') {
           const res = await importDictionaryBatch(file.content, file.name, 'auto');
           outcomes.push({
             sourceLabel: file.name,
@@ -166,6 +178,21 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
             detailsFilled: res.detailsFilled,
             unchangedEntries: res.unchangedEntries,
             conflictsFlagged: res.conflictsFlagged,
+            notesAdded: 0,
+            notesUnchanged: 0,
+            issues: res.issues,
+          });
+        } else {
+          const res = await importNotesBatch(file.content, file.name, 'auto');
+          outcomes.push({
+            sourceLabel: file.name,
+            ok: res.ok,
+            addedEntries: 0,
+            detailsFilled: 0,
+            unchangedEntries: 0,
+            conflictsFlagged: 0,
+            notesAdded: res.notesAdded,
+            notesUnchanged: res.notesUnchanged,
             issues: res.issues,
           });
         }
@@ -195,11 +222,13 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
               detailsFilled: res.detailsFilled,
               unchangedEntries: res.unchangedEntries,
               conflictsFlagged: res.conflictsFlagged,
+              notesAdded: res.notesAdded,
+              notesUnchanged: 0,
               issues: res.issues,
             },
           ]),
         );
-      } else {
+      } else if (mode === 'dict') {
         const res = await importDictionaryBatch(pastedRaw, 'pasted.linguae-dict.yaml', 'auto');
         setSummary(
           summarizeOutcomes([
@@ -211,6 +240,25 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
               detailsFilled: res.detailsFilled,
               unchangedEntries: res.unchangedEntries,
               conflictsFlagged: res.conflictsFlagged,
+              notesAdded: 0,
+              notesUnchanged: 0,
+              issues: res.issues,
+            },
+          ]),
+        );
+      } else {
+        const res = await importNotesBatch(pastedRaw, 'pasted.linguae-notes.yaml', 'auto');
+        setSummary(
+          summarizeOutcomes([
+            {
+              sourceLabel: 'pasted.linguae-notes.yaml',
+              ok: res.ok,
+              addedEntries: 0,
+              detailsFilled: 0,
+              unchangedEntries: 0,
+              conflictsFlagged: 0,
+              notesAdded: res.notesAdded,
+              notesUnchanged: res.notesUnchanged,
               issues: res.issues,
             },
           ]),
@@ -229,10 +277,12 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
     <section className={styles.container}>
       <h1 className={styles.title}>Import</h1>
       <p className={styles.subtitle}>
-        Import AI-authored annotated texts (<code>.linguae.md</code>) or Personal Dictionary
-        batches (<code>.linguae-dict.yaml</code> / <code>.json</code>). Missing entries are added
-        automatically; differing <strong>Explanation</strong> values never overwrite existing ones
-        and appear as local-only conflicts.
+        Import AI-authored annotated texts (<code>.linguae.md</code>, with{' '}
+        <code>---notes---</code>), Personal Dictionary batches (<code>.linguae-dict.yaml</code> /{' '}
+        <code>.json</code>), or Notes batches (<code>.linguae-notes.yaml</code> / <code>.json</code>
+        ). Missing dictionary entries are added automatically; differing{' '}
+        <strong>Explanation</strong> values never overwrite existing ones and appear as local-only
+        conflicts.
       </p>
 
       <div className={styles.tabs}>
@@ -255,6 +305,16 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
           }}
         >
           Personal Dictionary Batch (.yaml / .json)
+        </button>
+        <button
+          type="button"
+          className={`${styles.tabBtn} ${mode === 'notes' ? styles.tabActive : ''}`}
+          onClick={() => {
+            setMode('notes');
+            setSummary(null);
+          }}
+        >
+          Notes Batch (.yaml / .json)
         </button>
       </div>
 
@@ -367,8 +427,10 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
           onChange={(e) => setPastedRaw(e.target.value)}
           placeholder={
             mode === 'text'
-              ? '---\ntitle: Example\nlanguage: de\n---\n\nEr {{ging|1}}.\n\n---annotations---\n1:\n  lemma: gehen\n  here: Simple past\n  explanation: to go'
-              : 'language: de\nentries:\n  - headword: gehen\n    explanation: to go; to walk'
+              ? '---\ntitle: Example\nlanguage: de\n---\n\nEr {{ging|1}}[^n1].\n\n---annotations---\n1:\n  lemma: gehen\n  here: Simple past\n  explanation: to go\n\n---notes---\nn1:\n  header: Grammar Note\n  content: Verb stands second in main clauses.'
+              : mode === 'dict'
+                ? 'language: de\nentries:\n  - headword: gehen\n    explanation: to go; to walk'
+                : 'notes:\n  - header: German V2 Word Order\n    content: In main clauses, the conjugated verb stands second.'
           }
         />
 
@@ -403,10 +465,18 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
               Processed: {summary.succeededCount} succeeded, {summary.failedCount} failed (
               {summary.fileCount} total)
             </li>
-            <li>New Personal Dictionary entries added: {summary.addedEntries}</li>
-            <li>Existing entries with Details filled: {summary.detailsFilled}</li>
-            <li>Unchanged existing entries: {summary.unchangedEntries}</li>
-            <li>Local-only conflicts flagged: {summary.conflictsFlagged}</li>
+            {mode !== 'notes' && (
+              <>
+                <li>New Personal Dictionary entries added: {summary.addedEntries}</li>
+                <li>Existing entries with Details filled: {summary.detailsFilled}</li>
+                <li>Unchanged existing entries: {summary.unchangedEntries}</li>
+                <li>Local-only conflicts flagged: {summary.conflictsFlagged}</li>
+              </>
+            )}
+            {(mode === 'notes' || summary.notesAdded > 0) && (
+              <li>New Notes added: {summary.notesAdded}</li>
+            )}
+            {mode === 'notes' && <li>Unchanged existing Notes: {summary.notesUnchanged}</li>}
           </ul>
 
           {(summary.addedTexts.length > 0 || summary.conflictsFlagged > 0) && (

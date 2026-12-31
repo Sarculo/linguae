@@ -131,3 +131,14 @@ export interface ProposedDictionaryEntry {
   explanation?: string;
   details?: string;
 }
+
+export interface ProposedNoteEntry {
+  header: string;
+  content: string;
+}
+
+export interface ProposedCitedNote {
+  citationId: string;
+  header: string;
+  content: string;
+}

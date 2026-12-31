@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseAnnotatedTextFile, parseDictionaryBatchFile } from '../../src/core';
+import {
+  parseAnnotatedTextFile,
+  parseDictionaryBatchFile,
+  parseNotesBatchFile,
+} from '../../src/core';
 
 const FIXED_NOW = '2026-12-30T10:00:00.000Z';
 
@@ -251,6 +255,65 @@ entries:
     );
     expect(result.issues).toContainEqual(
       expect.objectContaining({ severity: 'error', code: 'MISSING_HEADWORD' }),
+    );
+  });
+});
+
+describe('importers: Notes (---notes--- and .linguae-notes.yaml / .json)', () => {
+  it('parses ---notes--- block in .linguae.md in either order and validates [^id] references', () => {
+    const docRaw = `---
+title: V2 Demo
+language: de
+---
+
+Er {{ging|1}}[^n1] los.
+
+---notes---
+n1:
+  header: V2 Rule
+  content: |
+    Verb stands second.
+
+---annotations---
+1:
+  lemma: gehen
+  explanation: to go
+`;
+    const parsed = parseAnnotatedTextFile(docRaw, { now: FIXED_NOW, generateId: () => 't-n' });
+    expect(parsed.ok).toBe(true);
+    expect(parsed.proposedNotes).toEqual([
+      { citationId: 'n1', header: 'V2 Rule', content: 'Verb stands second.' },
+    ]);
+    expect(parsed.document?.noteCitations?.n1).toBeDefined();
+
+    const missing = parseAnnotatedTextFile(
+      `---\ntitle: Missing\nlanguage: de\n---\n\nText[^n9].\n`,
+    );
+    expect(missing.ok).toBe(false);
+    expect(missing.issues).toContainEqual(
+      expect.objectContaining({ severity: 'error', code: 'MISSING_NOTE_CITATION_DEFINITION' }),
+    );
+  });
+
+  it('parses YAML and JSON notes batches and flags duplicates and missing headers', () => {
+    const yamlRes = parseNotesBatchFile(`notes:
+  - header: Grammar Note
+    content: V2 word order.
+  - header: grammar note
+    content: V2 word order.
+`);
+    expect(yamlRes.ok).toBe(true);
+    expect(yamlRes.notes).toEqual([{ header: 'Grammar Note', content: 'V2 word order.' }]);
+    expect(yamlRes.issues).toContainEqual(
+      expect.objectContaining({ severity: 'warning', code: 'DUPLICATE_IN_BATCH' }),
+    );
+
+    const jsonRes = parseNotesBatchFile(
+      JSON.stringify({ notes: [{ header: 'History', content: 'Context.' }, { content: 'No header' }] }),
+    );
+    expect(jsonRes.ok).toBe(false);
+    expect(jsonRes.issues).toContainEqual(
+      expect.objectContaining({ severity: 'error', code: 'MISSING_NOTE_HEADER' }),
     );
   });
 });
