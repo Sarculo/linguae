@@ -6,6 +6,7 @@ pub mod models;
 pub mod normalize;
 pub mod storage;
 pub mod sync;
+pub mod updater;
 
 pub use dictionary::*;
 pub use importers::*;
@@ -15,6 +16,7 @@ pub use models::*;
 pub use normalize::*;
 pub use storage::*;
 pub use sync::*;
+pub use updater::*;
 
 #[cfg(test)]
 mod tests {

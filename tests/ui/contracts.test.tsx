@@ -292,4 +292,19 @@ describe('UI contracts (AGENTS.md invariants)', () => {
     expect(screen.queryByText(/Source Label/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Paste Contents')).toBeInTheDocument();
   });
+
+  it('renders App Updates settings cleanly with formal Title Case labels and zero forbidden words', async () => {
+    const user = userEvent.setup();
+    const storage = new MemoryStorage();
+    render(<App storage={storage} http={noopHttp} />);
+
+    const nav = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    await user.click(within(nav).getByRole('button', { name: 'Settings' }));
+
+    expect(screen.getByRole('heading', { name: 'App Updates' })).toBeInTheDocument();
+    expect(screen.getByLabelText('GitHub Repository')).toHaveValue('Sarculo/linguae');
+    expect(screen.getByLabelText('GitHub Token (Private Repo Only)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check for Updates' })).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
+  });
 });

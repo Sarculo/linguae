@@ -151,6 +151,8 @@ pub struct DictionarySyncRecord {
     pub last_synced_at: Option<String>,
 }
 
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -168,6 +170,10 @@ pub struct AppSettings {
     pub font_size_px: u32,
     #[serde(default = "default_true")]
     pub wiktionary_enabled: bool,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+    #[serde(default = "default_update_repo")]
+    pub update_repo: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_synced_at: Option<String>,
 }
@@ -188,6 +194,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_update_repo() -> String {
+    "Sarculo/linguae".to_string()
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -198,6 +208,8 @@ impl Default for AppSettings {
             show_highlights_by_default: false,
             font_size_px: default_font_size(),
             wiktionary_enabled: true,
+            auto_check_updates: true,
+            update_repo: default_update_repo(),
             last_synced_at: None,
         }
     }

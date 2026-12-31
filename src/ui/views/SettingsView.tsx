@@ -16,6 +16,13 @@ export function SettingsView() {
   const {
     settings,
     webdavPassword,
+    githubToken,
+    appVersion,
+    canSelfUpdate,
+    updateInfo,
+    updateStatus,
+    updateMessage,
+    updateError,
     stardictPacks,
     syncStatus,
     syncReport,
@@ -23,6 +30,8 @@ export function SettingsView() {
     saveSettings,
     testWebDavConnection,
     syncNow,
+    checkForUpdates,
+    installUpdate,
     listRemoteStarDictPacks,
     downloadStarDict,
     removeStarDict,
@@ -30,6 +39,7 @@ export function SettingsView() {
 
   const [form, setForm] = useState(settings);
   const [password, setPassword] = useState(webdavPassword);
+  const [ghToken, setGhToken] = useState(githubToken);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [connResult, setConnResult] = useState<{ ok: boolean; message: string } | null>(null);
 
@@ -47,8 +57,12 @@ export function SettingsView() {
     setPassword(webdavPassword);
   }, [webdavPassword]);
 
+  useEffect(() => {
+    setGhToken(githubToken);
+  }, [githubToken]);
+
   const handleSave = async () => {
-    await saveSettings(form, password);
+    await saveSettings(form, password, ghToken);
     setSavedMsg('Settings saved locally.');
     setTimeout(() => setSavedMsg(null), 2500);
   };
@@ -333,6 +347,94 @@ export function SettingsView() {
         <button type="button" className={styles.primaryBtn} onClick={() => void handleSave()}>
           Save Preferences
         </button>
+      </div>
+
+      {/* App Updates */}
+      <div className={styles.section}>
+        <h2 className={styles.sectionTitle}>App Updates</h2>
+        <p className={styles.note}>
+          Current version: <strong>v{appVersion}</strong>.{' '}
+          {canSelfUpdate
+            ? 'Checks GitHub Releases and verifies SHA-256 checksums before installing. Credentials stay local-only and are never synced.'
+            : 'In the browser/PWA version, updates arrive automatically via the Service Worker. Self-update runs natively in the desktop app.'}
+        </p>
+
+        <div className={styles.grid}>
+          <div>
+            <label className={styles.label} htmlFor="set-update-repo">
+              GitHub Repository
+            </label>
+            <input
+              id="set-update-repo"
+              type="text"
+              className={styles.input}
+              value={form.updateRepo}
+              onChange={(e) => setForm({ ...form, updateRepo: e.target.value })}
+              placeholder="owner/repo"
+            />
+          </div>
+          <div>
+            <label className={styles.label} htmlFor="set-gh-token">
+              GitHub Token (Private Repo Only)
+            </label>
+            <input
+              id="set-gh-token"
+              type="password"
+              className={styles.input}
+              value={ghToken}
+              onChange={(e) => setGhToken(e.target.value)}
+              placeholder="Read-only Contents token"
+              autoComplete="off"
+            />
+          </div>
+        </div>
+
+        <label className={styles.checkLabel}>
+          <input
+            type="checkbox"
+            checked={form.autoCheckUpdates}
+            onChange={(e) => setForm({ ...form, autoCheckUpdates: e.target.checked })}
+          />
+          Check for updates automatically on startup
+        </label>
+
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => void handleSave()}
+          >
+            Save Update Settings
+          </button>
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            disabled={updateStatus === 'checking' || updateStatus === 'installing'}
+            onClick={() =>
+              void (async () => {
+                await saveSettings(form, password, ghToken);
+                await checkForUpdates();
+              })()
+            }
+          >
+            {updateStatus === 'checking' ? 'Checking…' : 'Check for Updates'}
+          </button>
+          {updateInfo?.updateAvailable && canSelfUpdate && (
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              disabled={updateStatus === 'installing'}
+              onClick={() => void installUpdate()}
+            >
+              {updateStatus === 'installing'
+                ? 'Installing…'
+                : `Download & Install v${updateInfo.latestVersion}`}
+            </button>
+          )}
+        </div>
+
+        {updateMessage && <div className={styles.statusOk}>{updateMessage}</div>}
+        {updateError && <div className={styles.statusErr}>{updateError}</div>}
       </div>
     </section>
   );

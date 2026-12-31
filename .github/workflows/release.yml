@@ -80,12 +80,12 @@ jobs:
             target/release/bundle/**/*.exe
             target/release/bundle/**/*.msi
             target/release/bundle/**/*.dmg
-            target/release/bundle/**/*.AppImage
+            target/release/bundle/appimage/linguae_*.AppImage
             target/release/bundle/**/*.deb
             src-tauri/target/release/bundle/**/*.exe
             src-tauri/target/release/bundle/**/*.msi
             src-tauri/target/release/bundle/**/*.dmg
-            src-tauri/target/release/bundle/**/*.AppImage
+            src-tauri/target/release/bundle/appimage/linguae_*.AppImage
             src-tauri/target/release/bundle/**/*.deb
 
   build-tauri-android:
@@ -144,10 +144,11 @@ jobs:
         with:
           merge-multiple: true
           path: release-assets
-      - name: Flatten release assets
+      - name: Flatten release assets and generate SHA256SUMS.txt
         run: |
           mkdir -p flat-assets
           find release-assets -type f -exec cp {} flat-assets/ \;
+          (cd flat-assets && sha256sum * > SHA256SUMS.txt)
           ls -lh flat-assets
       - name: Create GitHub Release and upload assets
         env:

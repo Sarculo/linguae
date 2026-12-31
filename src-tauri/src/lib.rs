@@ -1,7 +1,8 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use linguae_core::{
-    AppSettings, DictionaryFile, DictionarySyncRecord, LocalConflict, LocalFileStorage,
-    StarDictCachePackWire, TextDocument, TextSyncRecord,
+    check_for_update, download_release_asset, launch_desktop_installer, AppKind, AppSettings,
+    DictionaryFile, DictionarySyncRecord, InstallUpdateResult, LocalConflict, LocalFileStorage,
+    StarDictCachePackWire, TextDocument, TextSyncRecord, UpdateCheckResult, APP_VERSION,
 };
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -248,6 +249,60 @@ fn linguae_storage_password_set(
     state.storage.set_webdav_password(&password)
 }
 
+#[tauri::command]
+fn linguae_storage_github_token_get(state: State<'_, AppState>) -> Result<String, String> {
+    state.storage.get_github_token()
+}
+
+#[tauri::command]
+fn linguae_storage_github_token_set(
+    state: State<'_, AppState>,
+    token: String,
+) -> Result<(), String> {
+    state.storage.set_github_token(&token)
+}
+
+#[tauri::command]
+fn linguae_get_app_version() -> String {
+    APP_VERSION.to_string()
+}
+
+#[tauri::command]
+fn linguae_check_for_update(state: State<'_, AppState>) -> Result<UpdateCheckResult, String> {
+    let settings = state.storage.get_settings()?;
+    let token = state.storage.get_github_token()?;
+    check_for_update(&settings.update_repo, APP_VERSION, AppKind::TauriDesktop, &token)
+}
+
+#[tauri::command]
+fn linguae_download_and_install_update(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    check: UpdateCheckResult,
+) -> Result<InstallUpdateResult, String> {
+    let token = state.storage.get_github_token()?;
+    let dl_dir = std::env::temp_dir().join("linguae-update");
+    let (path, sha256_verified) = download_release_asset(&check, &token, &dl_dir)?;
+    let asset_name = check.asset_name.clone().unwrap_or_default();
+    let (action_taken, should_exit_app) = launch_desktop_installer(&path)?;
+
+    if should_exit_app {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            handle.exit(0);
+        });
+    }
+
+    Ok(InstallUpdateResult {
+        downloaded_path: path.display().to_string(),
+        asset_name,
+        sha256_verified,
+        action_taken,
+        should_exit_app,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -287,6 +342,11 @@ pub fn run() {
             linguae_storage_settings_put,
             linguae_storage_password_get,
             linguae_storage_password_set,
+            linguae_storage_github_token_get,
+            linguae_storage_github_token_set,
+            linguae_get_app_version,
+            linguae_check_for_update,
+            linguae_download_and_install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running linguae Tauri application");

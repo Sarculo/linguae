@@ -179,4 +179,12 @@ export class TauriStorage implements PlatformStorage {
   setWebDavPassword(password: string): Promise<void> {
     return invoke('linguae_storage_password_set', { password });
   }
+
+  getGithubToken(): Promise<string> {
+    return invoke('linguae_storage_github_token_get');
+  }
+
+  setGithubToken(token: string): Promise<void> {
+    return invoke('linguae_storage_github_token_set', { token });
+  }
 }

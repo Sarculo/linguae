@@ -1,9 +1,11 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use linguae_core::{
-    apply_dictionary_import, create_empty_dictionary_file, lookup_all_providers,
-    normalize_headword_display, normalize_headword_key, normalize_language_code, now_iso_utc,
-    parse_annotated_text_file, parse_dictionary_batch_file, resolve_local_conflict, run_sync,
-    ConflictResolution, DictionaryEntry, LocalFileStorage, WebDavClient, SAMPLE_GERMAN_LINGUAE_MD,
+    apply_dictionary_import, check_for_update, create_empty_dictionary_file,
+    download_release_asset, lookup_all_providers, normalize_headword_display,
+    normalize_headword_key, normalize_language_code, now_iso_utc, parse_annotated_text_file,
+    parse_dictionary_batch_file, resolve_local_conflict, run_sync, self_replace_tui_binary,
+    AppKind, ConflictResolution, DictionaryEntry, LocalFileStorage, WebDavClient, APP_VERSION,
+    SAMPLE_GERMAN_LINGUAE_MD,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -35,6 +37,12 @@ pub enum Command {
     },
     /// Sync Texts and Personal Dictionaries with the configured WebDAV server
     Sync,
+    /// Check for or install updates from GitHub Releases
+    Update {
+        /// Only check if a newer version is available without installing
+        #[arg(long)]
+        check: bool,
+    },
     /// Manage annotated texts
     Texts {
         #[command(subcommand)]
@@ -119,6 +127,11 @@ pub enum ConfigCommand {
         username: Option<String>,
         #[arg(long)]
         password: Option<String>,
+    },
+    /// Save an optional read-only GitHub token for private-repo self-updates (local-only)
+    SetGithubToken {
+        #[arg(long)]
+        token: String,
     },
 }
 
@@ -278,6 +291,33 @@ pub fn execute_cli(storage: &LocalFileStorage, command: Command) -> Result<Strin
                 out.push_str(&format!("\nErrors:\n- {}", report.errors.join("\n- ")));
             }
             Ok(out)
+        }
+        Command::Update { check } => {
+            let cfg = storage.get_settings()?;
+            let token = storage.get_github_token()?;
+            let info = check_for_update(&cfg.update_repo, APP_VERSION, AppKind::StandaloneTui, &token)?;
+            if !info.update_available {
+                return Ok(format!(
+                    "linguae v{} is already up to date (latest: v{}).",
+                    info.current_version, info.latest_version
+                ));
+            }
+            if check {
+                return Ok(format!(
+                    "Update available: v{} → v{}\nRelease: {}\nRun `linguae update` to download and install.",
+                    info.current_version, info.latest_version, info.html_url
+                ));
+            }
+            let tmp_dir = std::env::temp_dir().join("linguae-update");
+            let (downloaded, verified) = download_release_asset(&info, &token, &tmp_dir)?;
+            let replace_msg = self_replace_tui_binary(&downloaded)?;
+            let _ = fs::remove_file(&downloaded);
+            Ok(format!(
+                "Updated v{} → v{} (SHA-256 verified: {}).\n{replace_msg}",
+                info.current_version,
+                info.latest_version,
+                if verified { "yes" } else { "unavailable" }
+            ))
         }
         Command::Texts { action } => match action {
             TextsCommand::List => {
@@ -453,14 +493,17 @@ pub fn execute_cli(storage: &LocalFileStorage, command: Command) -> Result<Strin
             ConfigCommand::Show => {
                 let cfg = storage.get_settings()?;
                 let has_pwd = !storage.get_webdav_password()?.is_empty();
+                let has_gh = !storage.get_github_token()?.is_empty();
                 Ok(format!(
-                    "Data dir: {}\nWebDAV URL: {}\nRoot: {}\nStarDict folder: {}\nUsername: {}\nPassword set: {}\nWiktionary enabled: {}\nHighlight on open: {}\nLast sync: {}",
+                    "Version: v{APP_VERSION}\nData dir: {}\nWebDAV URL: {}\nRoot: {}\nStarDict folder: {}\nUsername: {}\nPassword set: {}\nUpdate repo: {}\nGitHub token set: {}\nWiktionary enabled: {}\nHighlight on open: {}\nLast sync: {}",
                     storage.root().display(),
                     cfg.webdav_url,
                     cfg.webdav_root,
                     cfg.stardict_folder,
                     cfg.webdav_username,
                     if has_pwd { "yes" } else { "no" },
+                    cfg.update_repo,
+                    if has_gh { "yes" } else { "no" },
                     cfg.wiktionary_enabled,
                     cfg.show_highlights_by_default,
                     cfg.last_synced_at.as_deref().unwrap_or("never")
@@ -489,6 +532,10 @@ pub fn execute_cli(storage: &LocalFileStorage, command: Command) -> Result<Strin
                     storage.set_webdav_password(&p)?;
                 }
                 Ok("Saved WebDAV settings locally.".to_string())
+            }
+            ConfigCommand::SetGithubToken { token } => {
+                storage.set_github_token(&token)?;
+                Ok("Saved GitHub token locally (never synced to WebDAV).".to_string())
             }
         },
     }

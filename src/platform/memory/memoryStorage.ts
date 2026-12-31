@@ -26,6 +26,7 @@ export class MemoryStorage implements PlatformStorage {
   private readonly starDictPacks = new Map<string, StarDictCachePack>();
   private settings: AppSettings = { ...DEFAULT_APP_SETTINGS };
   private webdavPassword = '';
+  private githubToken = '';
 
   async listTexts(includeDeleted = false): Promise<TextDocument[]> {
     const all = Array.from(this.texts.values()).map(clone);
@@ -166,5 +167,13 @@ export class MemoryStorage implements PlatformStorage {
 
   async setWebDavPassword(password: string): Promise<void> {
     this.webdavPassword = password;
+  }
+
+  async getGithubToken(): Promise<string> {
+    return this.githubToken;
+  }
+
+  async setGithubToken(token: string): Promise<void> {
+    this.githubToken = token;
   }
 }

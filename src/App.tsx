@@ -18,7 +18,7 @@ type Route =
   | { view: 'settings' };
 
 function AppShell() {
-  const { ready, texts, conflicts, syncStatus } = useApp();
+  const { ready, texts, conflicts, syncStatus, updateInfo } = useApp();
   const [route, setRoute] = useState<Route>({ view: 'library' });
 
   if (!ready) {
@@ -67,7 +67,21 @@ function AppShell() {
             onClick={() => setRoute({ view: 'settings' })}
           >
             Settings{syncStatus === 'syncing' ? ' •' : ''}
+            {updateInfo?.updateAvailable && (
+              <span className={styles.updateDot} title={`Update v${updateInfo.latestVersion} available`}>
+                ↑
+              </span>
+            )}
           </button>
+          {updateInfo?.updateAvailable && (
+            <button
+              type="button"
+              className={styles.updatePill}
+              onClick={() => setRoute({ view: 'settings' })}
+            >
+              Update v{updateInfo.latestVersion}
+            </button>
+          )}
         </div>
       </nav>
 

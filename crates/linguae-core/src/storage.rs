@@ -38,6 +38,8 @@ struct SyncMetaStore {
 struct CredentialsStore {
     #[serde(default)]
     webdav_password: String,
+    #[serde(default)]
+    github_token: String,
 }
 
 impl LocalFileStorage {
@@ -383,13 +385,26 @@ impl LocalFileStorage {
     }
 
     pub fn set_webdav_password(&self, password: &str) -> Result<(), String> {
-        self.write_json(
-            &self.credentials_path(),
-            &CredentialsStore {
-                webdav_password: password.to_string(),
-            },
-            true,
-        )
+        let mut store: CredentialsStore = self
+            .read_json_opt(&self.credentials_path())?
+            .unwrap_or_default();
+        store.webdav_password = password.to_string();
+        self.write_json(&self.credentials_path(), &store, true)
+    }
+
+    pub fn get_github_token(&self) -> Result<String, String> {
+        let store: CredentialsStore = self
+            .read_json_opt(&self.credentials_path())?
+            .unwrap_or_default();
+        Ok(store.github_token)
+    }
+
+    pub fn set_github_token(&self, token: &str) -> Result<(), String> {
+        let mut store: CredentialsStore = self
+            .read_json_opt(&self.credentials_path())?
+            .unwrap_or_default();
+        store.github_token = token.trim().to_string();
+        self.write_json(&self.credentials_path(), &store, true)
     }
 
     pub fn decode_pack_bytes(pack: &StarDictCachePackWire) -> Result<(Vec<u8>, Vec<u8>), String> {

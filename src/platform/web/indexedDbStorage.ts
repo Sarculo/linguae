@@ -22,6 +22,7 @@ const STORE_SETTINGS = 'settings';         // Strictly local-only
 
 const SETTINGS_KEY = 'app_settings';
 const PASSWORD_KEY = 'webdav_password';
+const GITHUB_TOKEN_KEY = 'github_token';
 
 function reqToPromise<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -330,6 +331,22 @@ export class IndexedDbStorage implements PlatformStorage {
     const db = await this.open();
     const tx = db.transaction(STORE_SETTINGS, 'readwrite');
     tx.objectStore(STORE_SETTINGS).put(password, PASSWORD_KEY);
+    await txDone(tx);
+  }
+
+  async getGithubToken(): Promise<string> {
+    const db = await this.open();
+    const tx = db.transaction(STORE_SETTINGS, 'readonly');
+    const stored = (await reqToPromise(tx.objectStore(STORE_SETTINGS).get(GITHUB_TOKEN_KEY))) as
+      | string
+      | undefined;
+    return stored ?? '';
+  }
+
+  async setGithubToken(token: string): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(STORE_SETTINGS, 'readwrite');
+    tx.objectStore(STORE_SETTINGS).put(token.trim(), GITHUB_TOKEN_KEY);
     await txDone(tx);
   }
 }

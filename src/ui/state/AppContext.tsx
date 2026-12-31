@@ -42,10 +42,12 @@ import {
   isTauriRuntime,
   TauriHttp,
   TauriStorage,
+  TauriUpdater,
   type AppSettings,
   type PlatformHttp,
   type PlatformStorage,
   type StarDictCachePack,
+  type UpdateCheckResult,
 } from '../../platform';
 import { SAMPLE_GERMAN_LINGUAE_MD } from './sampleData';
 
@@ -80,6 +82,7 @@ export interface UpsertAnnotationInput {
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'error';
+export type UpdateStatus = 'idle' | 'checking' | 'installing' | 'error';
 
 export interface AppContextValue {
   ready: boolean;
@@ -90,6 +93,13 @@ export interface AppContextValue {
   conflicts: LocalConflict[];
   settings: AppSettings;
   webdavPassword: string;
+  githubToken: string;
+  appVersion: string;
+  canSelfUpdate: boolean;
+  updateInfo: UpdateCheckResult | null;
+  updateStatus: UpdateStatus;
+  updateMessage: string | null;
+  updateError: string | null;
   stardictPacks: StarDictCachePack[];
   dictionaryRegistry: DictionaryProviderRegistry;
   syncStatus: SyncStatus;
@@ -128,12 +138,15 @@ export interface AppContextValue {
   deleteDictionaryEntry: (language: LanguageCode, normalizedKey: string) => Promise<void>;
   resolveConflict: (conflictId: string, resolution: ConflictResolution) => Promise<void>;
 
-  saveSettings: (next: AppSettings, password?: string) => Promise<void>;
+  saveSettings: (next: AppSettings, password?: string, githubToken?: string) => Promise<void>;
   testWebDavConnection: (
     settingsOverride?: AppSettings,
     passwordOverride?: string,
   ) => Promise<{ ok: boolean; status: number; message: string }>;
   syncNow: () => Promise<SyncReport | null>;
+
+  checkForUpdates: () => Promise<UpdateCheckResult | null>;
+  installUpdate: () => Promise<void>;
 
   listRemoteStarDictPacks: () => Promise<string[]>;
   downloadStarDict: (packName: string, language?: LanguageCode) => Promise<StarDictCachePack>;
@@ -157,6 +170,8 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
     () => injectedHttp ?? (isTauriRuntime() ? new TauriHttp() : new FetchHttp()),
     [injectedHttp],
   );
+  const canSelfUpdate = useMemo(() => isTauriRuntime(), []);
+  const updater = useMemo(() => (canSelfUpdate ? new TauriUpdater() : null), [canSelfUpdate]);
 
   const [ready, setReady] = useState(false);
   const [texts, setTexts] = useState<TextDocument[]>([]);
@@ -164,19 +179,26 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
   const [conflicts, setConflicts] = useState<LocalConflict[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [webdavPassword, setWebdavPassword] = useState('');
+  const [githubToken, setGithubToken] = useState('');
+  const [appVersion, setAppVersion] = useState('1.0.1');
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle');
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [stardictPacks, setStardictPacks] = useState<StarDictCachePack[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [syncReport, setSyncReport] = useState<SyncReport | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const refreshAll = useCallback(async () => {
-    const [nextTexts, dictList, nextConflicts, nextSettings, nextPassword, nextPacks] =
+    const [nextTexts, dictList, nextConflicts, nextSettings, nextPassword, nextToken, nextPacks] =
       await Promise.all([
         storage.listTexts(false),
         storage.listDictionaries(),
         storage.listConflicts(),
         storage.getSettings(),
         storage.getWebDavPassword(),
+        storage.getGithubToken(),
         storage.listStarDictPacks(),
       ]);
 
@@ -190,6 +212,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
     setConflicts(nextConflicts);
     setSettings(nextSettings);
     setWebdavPassword(nextPassword);
+    setGithubToken(nextToken);
     setStardictPacks(nextPacks);
     setReady(true);
   }, [storage]);
@@ -197,6 +220,35 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
   useEffect(() => {
     void refreshAll();
   }, [refreshAll]);
+
+  // Background startup update check on desktop Tauri runtime (silently ignores offline errors)
+  useEffect(() => {
+    if (!updater || !ready) {
+      return;
+    }
+    void updater
+      .getAppVersion()
+      .then((ver) => setAppVersion(ver))
+      .catch(() => {});
+
+    if (!settings.autoCheckUpdates) {
+      return;
+    }
+    let cancelled = false;
+    void updater
+      .checkForUpdate()
+      .then((res) => {
+        if (!cancelled) {
+          setUpdateInfo(res);
+        }
+      })
+      .catch(() => {
+        // Silent on startup when offline or unauthenticated
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, settings.autoCheckUpdates, updater]);
 
   const dictionaryRegistry = useMemo(() => {
     const registry = new DictionaryProviderRegistry();
@@ -609,15 +661,63 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
   );
 
   const saveSettings = useCallback(
-    async (next: AppSettings, password?: string) => {
+    async (next: AppSettings, password?: string, nextGithubToken?: string) => {
       await storage.putSettings(next);
       if (password !== undefined) {
         await storage.setWebDavPassword(password);
+      }
+      if (nextGithubToken !== undefined) {
+        await storage.setGithubToken(nextGithubToken);
       }
       await refreshAll();
     },
     [storage, refreshAll],
   );
+
+  const checkForUpdates = useCallback(async (): Promise<UpdateCheckResult | null> => {
+    if (!updater) {
+      setUpdateError('Self-update is available in the desktop app. The web/PWA version updates automatically via Service Worker.');
+      setUpdateStatus('error');
+      return null;
+    }
+    setUpdateStatus('checking');
+    setUpdateError(null);
+    setUpdateMessage(null);
+    try {
+      const res = await updater.checkForUpdate();
+      setUpdateInfo(res);
+      setUpdateStatus('idle');
+      if (res.updateAvailable) {
+        setUpdateMessage(`Update available: v${res.currentVersion} → v${res.latestVersion}.`);
+      } else {
+        setUpdateMessage(`linguae v${res.currentVersion} is up to date.`);
+      }
+      return res;
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : String(err));
+      setUpdateStatus('error');
+      return null;
+    }
+  }, [updater]);
+
+  const installUpdate = useCallback(async () => {
+    if (!updater || !updateInfo || !updateInfo.updateAvailable) {
+      return;
+    }
+    setUpdateStatus('installing');
+    setUpdateError(null);
+    setUpdateMessage('Downloading and verifying SHA-256 checksum…');
+    try {
+      const res = await updater.downloadAndInstallUpdate(updateInfo);
+      setUpdateStatus('idle');
+      setUpdateMessage(
+        `${res.actionTaken} (SHA-256 verified: ${res.sha256Verified ? 'Yes' : 'Unavailable'})`,
+      );
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : String(err));
+      setUpdateStatus('error');
+    }
+  }, [updateInfo, updater]);
 
   const makeBackend = useCallback(
     (cfg: AppSettings, pwd: string) => {
@@ -717,6 +817,13 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       conflicts,
       settings,
       webdavPassword,
+      githubToken,
+      appVersion,
+      canSelfUpdate,
+      updateInfo,
+      updateStatus,
+      updateMessage,
+      updateError,
       stardictPacks,
       dictionaryRegistry,
       syncStatus,
@@ -737,6 +844,8 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       saveSettings,
       testWebDavConnection,
       syncNow,
+      checkForUpdates,
+      installUpdate,
       listRemoteStarDictPacks,
       downloadStarDict,
       removeStarDict,
@@ -750,6 +859,13 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       conflicts,
       settings,
       webdavPassword,
+      githubToken,
+      appVersion,
+      canSelfUpdate,
+      updateInfo,
+      updateStatus,
+      updateMessage,
+      updateError,
       stardictPacks,
       dictionaryRegistry,
       syncStatus,
@@ -770,6 +886,8 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       saveSettings,
       testWebDavConnection,
       syncNow,
+      checkForUpdates,
+      installUpdate,
       listRemoteStarDictPacks,
       downloadStarDict,
       removeStarDict,

@@ -55,6 +55,8 @@ export interface AppSettings {
   showHighlightsByDefault: boolean;
   fontSizePx: number;
   wiktionaryEnabled: boolean;
+  autoCheckUpdates: boolean;
+  updateRepo: string;
   lastSyncedAt?: string;
 }
 
@@ -66,7 +68,37 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showHighlightsByDefault: false,
   fontSizePx: 19,
   wiktionaryEnabled: true,
+  autoCheckUpdates: true,
+  updateRepo: 'Sarculo/linguae',
 };
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  tagName: string;
+  updateAvailable: boolean;
+  releaseNotes: string;
+  htmlUrl: string;
+  assetName?: string;
+  assetApiUrl?: string;
+  assetDownloadUrl?: string;
+  assetSize?: number;
+  assetSha256?: string;
+}
+
+export interface InstallUpdateResult {
+  downloadedPath: string;
+  assetName: string;
+  sha256Verified: boolean;
+  actionTaken: string;
+  shouldExitApp: boolean;
+}
+
+export interface PlatformUpdater {
+  getAppVersion(): Promise<string>;
+  checkForUpdate(): Promise<UpdateCheckResult>;
+  downloadAndInstallUpdate(check: UpdateCheckResult): Promise<InstallUpdateResult>;
+}
 
 export interface PutOptions {
   markDirty?: boolean;
@@ -113,4 +145,6 @@ export interface PlatformStorage {
   putSettings(settings: AppSettings): Promise<void>;
   getWebDavPassword(): Promise<string>;
   setWebDavPassword(password: string): Promise<void>;
+  getGithubToken(): Promise<string>;
+  setGithubToken(token: string): Promise<void>;
 }

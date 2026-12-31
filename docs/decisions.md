@@ -276,3 +276,18 @@ This file records every significant product and technical decision — **Approve
   - Standardize UI headings, labels, tabs, and buttons across Web/Tauri and TUI to formal **Title Case** (`Import Explanation From…`, `Edit Text`, `New Text`, `Save Settings`, etc.), keeping full sentences in sentence case and continuing to prohibit `"default"` / `"contextual"`.
 - **Alternatives Considered:** Relying on native `<input type="file">` (rejected because OS locale forces Chinese text on Chinese Windows systems).
 - **Consequences:** Consistent English UI regardless of OS locale, smoother batch AI-note imports, and ergonomic reading popover placement.
+
+---
+
+### `DEC-025` — Built-In SHA-256-Verified Self-Updater (`v1.0.1`)
+- **Status:** Approved
+- **Date:** 2026-12-31
+- **Context:** The user wants to update **linguae** from inside the app without manually visiting GitHub Releases every time.
+- **Decision:** Implement a shared pure-Rust updater in `crates/linguae-core/src/updater.rs` targeting GitHub Releases (`/repos/{owner}/{repo}/releases/latest`):
+  - **SHA-256 integrity verification**: Verify downloaded asset bytes against GitHub's `digest` (`sha256:...`) or the release's `SHA256SUMS.txt` asset before replacing/launching anything; abort immediately on mismatch.
+  - **Private repo support**: Accept an optional read-only GitHub token stored strictly in `local/credentials.json` (mode `0600` on Unix, never synced to WebDAV). Never hardcode tokens.
+  - **Tauri Desktop GUI**: Checks on startup when enabled (silent when offline), shows an `Update vX.Y.Z` nav pill, and provides **Settings → App Updates** (`Check for Updates` / `Download & Install vX.Y.Z`).
+  - **Standalone TUI/CLI**: `linguae update` (and `linguae update --check`) downloads, verifies SHA-256, and replaces the running binary (renaming aside `.exe.old` on Windows and cleaning it up on next launch).
+  - **Release Hygiene**: `.github/workflows/release.yml` filters out `linuxdeploy-*.AppImage` tools and generates `SHA256SUMS.txt` for every release.
+- **Alternatives Considered:** Third-party auto-update SaaS; unverified raw binary downloads; committing a GitHub token.
+- **Consequences:** Zero-friction updates across Windows, macOS, and Linux for both GUI and standalone TUI/CLI while keeping WebDAV and private repo credentials strictly local.

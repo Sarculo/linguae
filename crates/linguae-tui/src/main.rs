@@ -6,6 +6,7 @@ use cli::{execute_cli, Cli, Command};
 use linguae_core::LocalFileStorage;
 
 fn main() {
+    linguae_core::cleanup_old_binary();
     let args = Cli::parse();
     let storage = match args.data_dir {
         Some(dir) => LocalFileStorage::open(dir),
