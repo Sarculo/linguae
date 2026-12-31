@@ -1,7 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "linguae",
-  "version": "1.0.1",
+  "productName": "Linguae",
+  "mainBinaryName": "Linguae",
+  "version": "1.0.2",
   "identifier": "dev.linguae.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "linguae",
+        "title": "Linguae",
         "width": 1120,
         "height": 760,
         "resizable": true
@@ -30,6 +31,16 @@
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "wix": {
+        "upgradeCode": "a2ec6029-1f04-5ae4-8e14-d830f17e9cfc",
+        "template": "windows/main.wxs"
+      },
+      "nsis": {
+        "installMode": "both",
+        "installerHooks": "windows/installer-hooks.nsh"
+      }
+    }
   }
 }

@@ -832,7 +832,7 @@ impl App {
             Tab::Settings => 3,
         };
         let tabs = Tabs::new(titles)
-            .block(Block::default().borders(Borders::ALL).title(" linguae "))
+            .block(Block::default().borders(Borders::ALL).title(" Linguae "))
             .select(active_tab)
             .highlight_style(Style::default().fg(Color::Green).add_modifier(Modifier::BOLD));
         f.render_widget(tabs, chunks[0]);

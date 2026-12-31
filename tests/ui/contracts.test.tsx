@@ -299,6 +299,8 @@ describe('UI contracts (AGENTS.md invariants)', () => {
     render(<App storage={storage} http={noopHttp} />);
 
     const nav = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    expect(within(nav).getByText('Linguae')).toBeInTheDocument();
+    expect(within(nav).queryByText('linguae')).not.toBeInTheDocument();
     await user.click(within(nav).getByRole('button', { name: 'Settings' }));
 
     expect(screen.getByRole('heading', { name: 'App Updates' })).toBeInTheDocument();

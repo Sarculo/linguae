@@ -34,7 +34,7 @@ function assertSupportedSchema(data: unknown, resourceLabel: string): void {
   const version = (data as { schemaVersion?: unknown }).schemaVersion;
   if (typeof version === 'number' && version > 1) {
     throw new Error(
-      `Unsupported schemaVersion ${version} in ${resourceLabel}. Please upgrade linguae before syncing.`,
+      `Unsupported schemaVersion ${version} in ${resourceLabel}. Please upgrade Linguae before syncing.`,
     );
   }
   if (version !== 1) {

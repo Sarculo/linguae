@@ -1,6 +1,6 @@
-# Instructions for AI Assistants — Writing Notes for `linguae`
+# Instructions for AI Assistants — Writing Notes for Linguae
 
-You are creating language-learning study material for **linguae**, a local-first reading notebook and personal dictionary app.
+You are creating language-learning study material for **Linguae**, a local-first reading notebook and personal dictionary app.
 
 Follow this format specification strictly so the user can import your output directly with **zero manual editing**.
 
@@ -11,7 +11,7 @@ Follow this format specification strictly so the user can import your output dir
 1. **Annotated Text (`.linguae.md`)** — Use when writing or annotating a reading passage, dialogue, article, or story.
 2. **Personal Dictionary Batch (`.linguae-dict.yaml` or `.linguae-dict.json`)** — Use when creating a standalone vocabulary list or set of expressions with no reading passage.
 
-Return **only** the requested file content inside a single code block (unless the user asks for commentary outside it). Do **not** invent character offsets — **linguae** uses inline `{{surface|id}}` markers.
+Return **only** the requested file content inside a single code block (unless the user asks for commentary outside it). Do **not** invent character offsets — **Linguae** uses inline `{{surface|id}}` markers.
 
 ---
 

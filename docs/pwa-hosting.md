@@ -1,6 +1,6 @@
 # Private Home Screen PWA Hosting Guide (iPhone / iOS)
 
-**linguae** supports iPhone **without a paid Apple Developer account**, **without 7-day sideload expiry**, and **without any public web server** (`DEC-016`).
+**Linguae** supports iPhone **without a paid Apple Developer account**, **without 7-day sideload expiry**, and **without any public web server** (`DEC-016`).
 
 Build the static PWA bundle (`dist/`) with `npm run build` (or download `linguae-pwa-dist.tar.gz` from the GitHub Actions Release workflow) and serve it privately alongside your WebDAV server over HTTPS.
 
@@ -66,7 +66,7 @@ Two easy options:
 
 1. Open your private HTTPS URL in **Safari** on iPhone.
 2. Tap **Share → Add to Home Screen → Add**.
-3. Open **linguae** from the Home Screen icon.
+3. Open **Linguae** from the Home Screen icon.
    - Runs full-screen without browser chrome.
    - Cached offline via Service Worker (`sw.js`) and IndexedDB (`linguae_v1`).
    - Requests durable storage via `navigator.storage.persist()` automatically.

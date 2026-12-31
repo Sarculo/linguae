@@ -1,8 +1,8 @@
 [package]
 name = "linguae-tui"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
-description = "Standalone zero-WebView desktop TUI & CLI application for linguae"
+description = "Standalone zero-WebView desktop TUI & CLI application for Linguae"
 
 [[bin]]
 name = "linguae"

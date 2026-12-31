@@ -303,9 +303,27 @@ fn linguae_download_and_install_update(
     })
 }
 
+const LEGACY_SW_CLEANUP_JS: &str = r#"(function(){
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.getRegistrations().then(async function(regs){
+    if (!regs || regs.length === 0) return;
+    await Promise.all(regs.map(function(r){ return r.unregister(); }));
+    if (typeof caches !== 'undefined') {
+      var keys = await caches.keys();
+      await Promise.all(keys.map(function(k){ return caches.delete(k); }));
+    }
+    window.location.reload();
+  }).catch(function(){});
+})();"#;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                let _ = webview.eval(LEGACY_SW_CLEANUP_JS);
+            }
+        })
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -349,5 +367,5 @@ pub fn run() {
             linguae_download_and_install_update,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running linguae Tauri application");
+        .expect("error while running Linguae Tauri application");
 }

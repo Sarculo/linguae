@@ -1,7 +1,7 @@
-# Status & Roadmap — `linguae`
+# Status & Roadmap — Linguae
 
 **Last Updated:** 2026-12-31
-**Current Phase:** **`v1.0.1`** — Multi-file import, draggable popover, Title Case labels, and SHA-256 self-updater
+**Current Phase:** **`v1.0.2`** — `Linguae` branding, Tauri Service Worker eviction fix, and Windows MSI/NSIS uninstaller fixes
 
 ## 1. Current Status
 
@@ -16,7 +16,7 @@
   - [architecture.md](./architecture.md)
   - [formats.md](./formats.md)
   - [pwa-hosting.md](./pwa-hosting.md)
-  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-025`)
+  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-026`)
   - [status-and-roadmap.md](./status-and-roadmap.md)
 - **M1 — Core Engine & Formats** (`src/core/`): models, normalizer, `{{surface|id}}` parser/serializer/validator/editor, script-general tokenizer, `.linguae.md` & `.linguae-dict.yaml`/`.json` importers, safe-import + local-only conflict engine, entry-level sync merge.
 - **M2 — Local-First Web App** (`src/platform/`, `src/ui/`): IndexedDB (`linguae_v1`) & `MemoryStorage` adapters, CSS Modules paper theme, all 7 views + `FloatingPopover` + sample German text loader.
@@ -28,10 +28,17 @@
   - **Tauri v2 shell** (`src-tauri/` + `src/platform/tauri/`): reuses `crates/linguae-core` for native `LocalFileStorage` and zero-CORS HTTP proxy across Windows, macOS, Linux, and Android.
   - **Private Home Screen PWA** (`vite-plugin-pwa`, branded SVG/PNG/ICO icons, `navigator.storage.persist()`, [pwa-hosting.md](./pwa-hosting.md)).
   - **GitHub Actions** (`.github/workflows/ci.yml` & `release.yml`): automated CI checks + release artifacts for standalone `linguae` TUI/CLI binaries, Tauri desktop installers (`.exe`/`.msi`/`.dmg`/`.AppImage`/`.deb`), Android `.apk`, and `linguae-pwa-dist.tar.gz`.
-- **Verified (`v1.0.0`):**
-  - Web/PWA: `npm run typecheck` (0 errors), `npm test` (**9 test files, 43/43 tests passing**), `npm run build` (`dist/sw.js` & `dist/manifest.webmanifest` generated), pure-core check OK.
-  - Rust workspace: `cargo test --workspace` (**6/6 tests passing**: 4 in `linguae-core`, 2 in `linguae-tui`), `cargo check --workspace` (including `src-tauri`), `cargo build --release -p linguae-tui` (9.5 MB standalone binary).
-  - CLI smoke test: verified `texts load-sample`, `texts list`, `dict list de`, conflicting `.linguae-dict.yaml` import, `conflicts list`, and preservation of original `Explanation`.
+- **Post-`v1.0.0` updates (`v1.0.1`–`v1.0.2`)**:
+  - Multi-file accumulating Import view (`Select Files`, `×` remove buttons, single-file `Contents` preview, separate `Paste Contents`), draggable reading `FloatingPopover`, and formal Title Case labels (`DEC-024`).
+  - Shared SHA-256-verified GitHub Releases updater in `crates/linguae-core/src/updater.rs` for Tauri Desktop GUI and standalone `linguae update` CLI (`DEC-025`).
+  - Capitalized **`Linguae`** display branding across web/PWA, Tauri, TUI/CLI, and docs while preserving backward-compatible internal IDs and pinned MSI `UpgradeCode` (`DEC-026`).
+  - Disabled `VitePWA` inside Tauri builds with three-layer legacy Service Worker + Cache Storage eviction (`sw.js`, `src/main.tsx`, `src-tauri/src/lib.rs` `on_page_load`) so upgrades never serve stale WebView2 caches (`DEC-026`).
+  - Custom Windows WiX `src-tauri/windows/main.wxs` and NSIS `src-tauri/windows/installer-hooks.nsh` fixing custom-dir uninstall, active process termination, and legacy `linguae-tauri.exe` cleanup (`DEC-026`).
+  - Case-insensitive desktop asset matching in `updater.rs` (`Linguae_*` and `linguae_*`).
+  - Fixed Android CI job in `.github/workflows/release.yml` by replacing deprecated `android-actions/setup-android@v3` with the preinstalled `sdkmanager`.
+- **Verified (`v1.0.2`):**
+  - Web/PWA: `npm run typecheck` (0 errors), `npm test` (**9/9 files, 46/46 tests passing**), `npm run build` (PWA with `Linguae` manifest + Workbox `sw.js`), and `VITE_DISABLE_PWA=true npm run build` (no `registerSW.js`, no `manifest.webmanifest`, self-destructing `sw.js`).
+  - Rust workspace: `cargo test --offline --workspace` (**9/9 tests passing**: 7 in `linguae-core`, 2 in `linguae-tui`) and `cargo check --offline --workspace` (0 warnings, including `src-tauri`).
 
 ## 2. Environment Prerequisites
 

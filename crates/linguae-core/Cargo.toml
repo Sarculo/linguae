@@ -1,8 +1,8 @@
 [package]
 name = "linguae-core"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
-description = "Shared pure-Rust domain engine for linguae (desktop TUI/CLI and Tauri v2)"
+description = "Shared pure-Rust domain engine for Linguae (desktop TUI/CLI and Tauri v2)"
 
 [dependencies]
 base64 = "0.22"

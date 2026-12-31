@@ -22,7 +22,7 @@ function AppShell() {
   const [route, setRoute] = useState<Route>({ view: 'library' });
 
   if (!ready) {
-    return <div className={styles.loading}>Loading linguae…</div>;
+    return <div className={styles.loading}>Loading Linguae…</div>;
   }
 
   const activeText =
@@ -33,7 +33,7 @@ function AppShell() {
   return (
     <div className={styles.shell}>
       <nav className={styles.nav} aria-label="Primary navigation">
-        <span className={styles.brand}>linguae</span>
+        <span className={styles.brand}>Linguae</span>
         <div className={styles.navTabs}>
           <button
             type="button"

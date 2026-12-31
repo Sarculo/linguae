@@ -690,7 +690,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       if (res.updateAvailable) {
         setUpdateMessage(`Update available: v${res.currentVersion} → v${res.latestVersion}.`);
       } else {
-        setUpdateMessage(`linguae v${res.currentVersion} is up to date.`);
+        setUpdateMessage(`Linguae v${res.currentVersion} is up to date.`);
       }
       return res;
     } catch (err) {

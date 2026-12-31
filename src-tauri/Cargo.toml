@@ -1,8 +1,8 @@
 [package]
 name = "linguae-tauri"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
-description = "Tauri v2 native shell for linguae (Windows, macOS, Linux, Android)"
+description = "Tauri v2 native shell for Linguae (Windows, macOS, Linux, Android)"
 
 [lib]
 name = "linguae_tauri_lib"

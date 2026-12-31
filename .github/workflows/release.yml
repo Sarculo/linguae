@@ -80,11 +80,13 @@ jobs:
             target/release/bundle/**/*.exe
             target/release/bundle/**/*.msi
             target/release/bundle/**/*.dmg
+            target/release/bundle/appimage/Linguae_*.AppImage
             target/release/bundle/appimage/linguae_*.AppImage
             target/release/bundle/**/*.deb
             src-tauri/target/release/bundle/**/*.exe
             src-tauri/target/release/bundle/**/*.msi
             src-tauri/target/release/bundle/**/*.dmg
+            src-tauri/target/release/bundle/appimage/Linguae_*.AppImage
             src-tauri/target/release/bundle/appimage/linguae_*.AppImage
             src-tauri/target/release/bundle/**/*.deb
 
@@ -101,12 +103,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-      - name: Install Android NDK
-        run: sdkmanager "ndk;26.3.11579264"
+      - name: Accept Android licenses and install NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.3.11579264"
       - name: Set NDK_HOME
         run: echo "NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
       - run: npm ci
@@ -160,6 +163,6 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "linguae $GITHUB_REF_NAME" \
+            --title "Linguae $GITHUB_REF_NAME" \
             --generate-notes \
             flat-assets/*

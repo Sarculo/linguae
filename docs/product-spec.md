@@ -1,6 +1,6 @@
-# Product Specification — `linguae`
+# Product Specification — Linguae
 
-This document defines the exact user-facing behavior, terminology, and workflows for **linguae**. Every UI component and test must follow the labels and invariants specified here.
+This document defines the exact user-facing behavior, terminology, and workflows for **Linguae**. Every UI component and test must follow the labels and invariants specified here.
 
 ## 1. Terminology Mapping (Strict UI Contract)
 
@@ -18,7 +18,7 @@ Internal data models distinguish between dictionary-level meaning and occurrence
 
 ## 2. Information Architecture
 
-**linguae** has four top-level areas:
+**Linguae** has four top-level areas:
 
 1. **Texts (Library & Reader)** — Browse, search, filter by language, import, create, read, and annotate texts.
 2. **Personal Dictionary** — Language-scoped dictionary viewer/editor showing **`Explanation`** and **`Details`**, plus batch import and a **Conflicts** section (when local-only conflicts exist).

@@ -1,8 +1,8 @@
-# Architecture — `linguae`
+# Architecture — Linguae
 
 ## 1. Platform Strategy: Option A (`DEC-016`)
 
-**linguae** uses a **Shared Web Core** built with TypeScript, React, and Vite, delivered across all four target platforms with zero paid Apple Developer account and zero public web server:
+**Linguae** uses a **Shared Web Core** built with TypeScript, React, and Vite, delivered across all four target platforms with zero paid Apple Developer account and zero public web server:
 
 | Target Platform | Packaging / Runtime | Key Platform Details |
 | --- | --- | --- |

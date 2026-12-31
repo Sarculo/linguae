@@ -158,7 +158,7 @@ fn assert_schema_v1(val: &serde_json::Value, label: &str) -> Result<(), String> 
     };
     if v > 1 {
         return Err(format!(
-            "Unsupported schemaVersion {v} in {label}. Upgrade linguae before syncing."
+            "Unsupported schemaVersion {v} in {label}. Upgrade Linguae before syncing."
         ));
     }
     if v != 1 {

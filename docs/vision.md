@@ -1,8 +1,8 @@
-# Vision — `linguae`
+# Vision — Linguae
 
 ## 1. Mission
 
-**linguae** is a personal language-learning notebook built to make **making and reading language notes as easy, fast, and low-friction as possible**.
+**Linguae** is a personal language-learning notebook built to make **making and reading language notes as easy, fast, and low-friction as possible**.
 
 The primary pain point it eliminates is the interruption of looking up and recording words while reading a text. Instead of bouncing between a reader, a notes app, and a flashcard tool, a learner keeps two tightly coupled, minimal tools in one local-first app:
 
@@ -29,7 +29,7 @@ The primary pain point it eliminates is the interruption of looking up and recor
 
 ### Workflow B — AI-Authored Study Material
 1. Ask an external AI agent (using the prompt template and format in [formats.md](./formats.md)) to write an annotated text (`.linguae.md`) or a Personal Dictionary batch (`.linguae-dict.yaml`/`.json`).
-2. Import the file into **linguae**.
+2. Import the file into **Linguae**.
 3. Missing dictionary entries are added automatically. Any entry whose incoming `explanation` conflicts with an existing local entry is **not** overwritten; it is surfaced as a **local-only conflict** for the learner to review on that device.
 4. Read and study the imported text immediately with effortless click-to-lookup.
 
@@ -45,7 +45,7 @@ The primary pain point it eliminates is the interruption of looking up and recor
 
 ## 5. Explicit Non-Goals
 
-To protect long-term simplicity and speed, **linguae** deliberately does **not** aim to become:
+To protect long-term simplicity and speed, **Linguae** deliberately does **not** aim to become:
 
 - **A flashcard or spaced-repetition (SRS) app** (like Anki). The Personal Dictionary is storage and reference only (`DEC-002`).
 - **A built-in AI tutor or chat app**. AI authoring happens externally via clean import formats (`DEC-003`).

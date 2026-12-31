@@ -121,22 +121,31 @@ pub fn select_asset_for_platform<'a>(
     match (kind, os) {
         (AppKind::TauriDesktop, "windows") => assets
             .iter()
-            .find(|a| a.name.starts_with("linguae_") && a.name.ends_with(".msi"))
+            .find(|a| {
+                let lower = a.name.to_lowercase();
+                lower.starts_with("linguae_") && lower.ends_with(".msi")
+            })
             .or_else(|| {
-                assets
-                    .iter()
-                    .find(|a| a.name.starts_with("linguae_") && a.name.ends_with("-setup.exe"))
+                assets.iter().find(|a| {
+                    let lower = a.name.to_lowercase();
+                    lower.starts_with("linguae_") && lower.ends_with("-setup.exe")
+                })
             }),
-        (AppKind::TauriDesktop, "macos") => assets
-            .iter()
-            .find(|a| a.name.starts_with("linguae_") && a.name.ends_with(".dmg")),
+        (AppKind::TauriDesktop, "macos") => assets.iter().find(|a| {
+            let lower = a.name.to_lowercase();
+            lower.starts_with("linguae_") && lower.ends_with(".dmg")
+        }),
         (AppKind::TauriDesktop, "linux") => assets
             .iter()
-            .find(|a| a.name.starts_with("linguae_") && a.name.ends_with(".AppImage"))
+            .find(|a| {
+                let lower = a.name.to_lowercase();
+                lower.starts_with("linguae_") && lower.ends_with(".appimage")
+            })
             .or_else(|| {
-                assets
-                    .iter()
-                    .find(|a| a.name.starts_with("linguae_") && a.name.ends_with(".deb"))
+                assets.iter().find(|a| {
+                    let lower = a.name.to_lowercase();
+                    lower.starts_with("linguae_") && lower.ends_with(".deb")
+                })
             }),
         (AppKind::StandaloneTui, "windows") => assets
             .iter()
@@ -412,7 +421,7 @@ pub fn self_replace_tui_binary(new_path: &Path) -> Result<String, String> {
             return Err(format!("Failed to install new binary: {err}"));
         }
         return Ok(format!(
-            "Updated {} successfully. Restart linguae to run the new version.",
+            "Updated {} successfully. Restart Linguae to run the new version.",
             current_exe.display()
         ));
     }
@@ -466,10 +475,10 @@ mod tests {
             digest: None,
         };
         let assets = vec![
-            make("linguae_1.0.1_x64_en-US.msi"),
-            make("linguae_1.0.1_x64-setup.exe"),
-            make("linguae_1.0.1_aarch64.dmg"),
-            make("linguae_1.0.1_amd64.AppImage"),
+            make("Linguae_1.0.2_x64_en-US.msi"),
+            make("Linguae_1.0.2_x64-setup.exe"),
+            make("Linguae_1.0.2_aarch64.dmg"),
+            make("Linguae_1.0.2_amd64.AppImage"),
             make("linguae-tui-windows-x86_64.exe"),
             make("linguae-tui-macos-arm64"),
             make("linguae-tui-linux-x86_64"),
@@ -478,7 +487,7 @@ mod tests {
         assert_eq!(
             select_asset_for_platform(&assets, "windows", "x86_64", AppKind::TauriDesktop)
                 .map(|a| a.name.as_str()),
-            Some("linguae_1.0.1_x64_en-US.msi")
+            Some("Linguae_1.0.2_x64_en-US.msi")
         );
         assert_eq!(
             select_asset_for_platform(&assets, "windows", "x86_64", AppKind::StandaloneTui)
@@ -488,12 +497,27 @@ mod tests {
         assert_eq!(
             select_asset_for_platform(&assets, "macos", "aarch64", AppKind::TauriDesktop)
                 .map(|a| a.name.as_str()),
-            Some("linguae_1.0.1_aarch64.dmg")
+            Some("Linguae_1.0.2_aarch64.dmg")
         );
         assert_eq!(
             select_asset_for_platform(&assets, "linux", "x86_64", AppKind::StandaloneTui)
                 .map(|a| a.name.as_str()),
             Some("linguae-tui-linux-x86_64")
+        );
+
+        let legacy_assets = vec![
+            make("linguae_1.0.1_x64_en-US.msi"),
+            make("linguae_1.0.1_amd64.AppImage"),
+        ];
+        assert_eq!(
+            select_asset_for_platform(&legacy_assets, "windows", "x86_64", AppKind::TauriDesktop)
+                .map(|a| a.name.as_str()),
+            Some("linguae_1.0.1_x64_en-US.msi")
+        );
+        assert_eq!(
+            select_asset_for_platform(&legacy_assets, "linux", "x86_64", AppKind::TauriDesktop)
+                .map(|a| a.name.as_str()),
+            Some("linguae_1.0.1_amd64.AppImage")
         );
     }
 }

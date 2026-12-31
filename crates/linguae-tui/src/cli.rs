@@ -14,7 +14,7 @@ use std::path::PathBuf;
 #[command(
     name = "linguae",
     version,
-    about = "Standalone desktop TUI & CLI for the linguae language-learning notebook (no browser or WebView)"
+    about = "Standalone desktop TUI & CLI for the Linguae language-learning notebook (no browser or WebView)"
 )]
 pub struct Cli {
     /// Custom local data directory (overrides OS app data folder)
@@ -298,7 +298,7 @@ pub fn execute_cli(storage: &LocalFileStorage, command: Command) -> Result<Strin
             let info = check_for_update(&cfg.update_repo, APP_VERSION, AppKind::StandaloneTui, &token)?;
             if !info.update_available {
                 return Ok(format!(
-                    "linguae v{} is already up to date (latest: v{}).",
+                    "Linguae v{} is already up to date (latest: v{}).",
                     info.current_version, info.latest_version
                 ));
             }

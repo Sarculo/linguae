@@ -1,6 +1,6 @@
-# linguae
+# Linguae
 
-**linguae** is a manual, fast, local-first language-learning notebook built around one core goal: making it as effortless as possible to look up and annotate words while reading.
+**Linguae** is a manual, fast, local-first language-learning notebook built around one core goal: making it as effortless as possible to look up and annotate words while reading.
 
 It combines two focused tools:
 1. **Annotated Texts** — clean reading views where clicking a word or phrase opens a floating popover showing its **`Explanation`** (from your personal dictionary), **`Here:`** (its contextual meaning in this sentence), and optional **`Details`**.
@@ -12,7 +12,7 @@ It combines two focused tools:
 - **First-class AI authoring**: External AI agents can author complete annotated texts (`.linguae.md`) and Personal Dictionary batches (`.linguae-dict.yaml` / `.json`) using human-readable, offset-free markup.
 - **Safe imports**: Missing dictionary entries are added automatically; conflicting explanations are never silently overwritten and appear as local-only conflicts (never synced to WebDAV).
 - **Local-first with WebDAV sync**: Data lives locally on every device and syncs via your own WebDAV server.
-- **Cross-platform (`v1.0.0`)**:
+- **Cross-platform (`v1.0.2`)**:
   - **Desktop (non-web, zero WebView)**: Standalone pure-Rust binary `linguae` (`crates/linguae-tui`) with interactive `ratatui` TUI + scriptable `clap` CLI.
   - **Desktop & Android GUI**: Shared web core wrapped in **Tauri v2** (`src-tauri/`) reusing `crates/linguae-core`.
   - **iPhone (iOS)**: **Private Home Screen PWA** (`vite-plugin-pwa`, offline Service Worker — no paid Apple Developer account and no public web server required). See [docs/pwa-hosting.md](./docs/pwa-hosting.md).
@@ -28,14 +28,14 @@ Before making any design or code change, read [AGENTS.md](./AGENTS.md) and the d
 | [docs/product-spec.md](./docs/product-spec.md) | UI terminology, user flows, reading/editing ergonomics, dictionary & sync behavior |
 | [docs/architecture.md](./docs/architecture.md) | Platform strategy, layered architecture, data models, WebDAV sync protocol, testing |
 | [docs/formats.md](./docs/formats.md) | AI import formats (`.linguae.md`, `.linguae-dict.yaml`), canonical JSON schemas, prompt template |
-| [docs/ai-authoring-instructions.md](./docs/ai-authoring-instructions.md) | Standalone copy-pasteable instructions you can hand to any AI to write notes for **linguae** |
+| [docs/ai-authoring-instructions.md](./docs/ai-authoring-instructions.md) | Standalone copy-pasteable instructions you can hand to any AI to write notes for **Linguae** |
 | [docs/pwa-hosting.md](./docs/pwa-hosting.md) | Private HTTPS self-hosting guide for iPhone Home Screen PWA |
-| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-025`) including approved, rejected, and deferred choices |
+| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-026`) including approved, rejected, and deferred choices |
 | [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) | Current state, ordered milestones, prerequisites, and open questions |
 
 ## Project Status
 
-**`v1.0.0` complete** — **M1–M5 + standalone pure-Rust desktop TUI/CLI** implemented and verified (43/43 Vitest tests, 6/6 Rust tests, `cargo check --workspace`, PWA build, and CLI smoke test). GitHub Actions workflows build Windows, macOS, Linux, Android (`.apk`), standalone `linguae` binaries, and the iOS PWA bundle automatically. See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md).
+**`v1.0.2` complete** — **M1–M5 + standalone pure-Rust desktop TUI/CLI**, multi-file import, draggable popover, SHA-256 self-updater, **`Linguae`** display branding, Tauri Service Worker eviction fix, and Windows MSI/NSIS uninstaller fixes. GitHub Actions workflows build Windows, macOS, Linux, Android (`.apk`), standalone `linguae` binaries, and the iOS PWA bundle automatically. See [docs/status-and-roadmap.md](./docs/status-and-roadmap.md).
 
 ## Quick Start
 

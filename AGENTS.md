@@ -1,6 +1,6 @@
-# AGENTS.md — Mandatory Onboarding Guide for `linguae`
+# AGENTS.md — Mandatory Onboarding Guide for Linguae
 
-This file is the **entry point for every AI agent and human contributor** working on **linguae**. Assume zero prior conversation context: everything required to understand what `linguae` is, what it deliberately refuses to be, and how it must be built lives in this repository's documentation.
+This file is the **entry point for every AI agent and human contributor** working on **Linguae**. Assume zero prior conversation context: everything required to understand what **Linguae** is, what it deliberately refuses to be, and how it must be built lives in this repository's documentation.
 
 ## 1. Required Reading Order
 
@@ -10,7 +10,7 @@ Read these documents **in order** before proposing architecture changes, modifyi
 2. [docs/product-spec.md](./docs/product-spec.md) — Exact UI terminology, user flows, popover behavior, editing modes, and dictionary UX.
 3. [docs/architecture.md](./docs/architecture.md) — Option A platform strategy, module boundaries, TypeScript schemas, WebDAV sync, and testing.
 4. [docs/formats.md](./docs/formats.md) — Authoritative AI import formats (`.linguae.md`, `.linguae-dict.yaml`/`.json`) and canonical WebDAV JSON schemas.
-5. [docs/decisions.md](./docs/decisions.md) — Full decision log (`DEC-001`–`DEC-025`): approved, rejected, and deferred choices. **Read rejected decisions so you never re-introduce them.**
+5. [docs/decisions.md](./docs/decisions.md) — Full decision log (`DEC-001`–`DEC-026`): approved, rejected, and deferred choices. **Read rejected decisions so you never re-introduce them.**
 6. [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) — Current implementation status, milestone order, prerequisites, and open questions.
 
 ## 2. Ten Non-Negotiable Invariants (Hard Rules)

@@ -1,6 +1,6 @@
-# Formats Specification — `linguae`
+# Formats Specification — Linguae
 
-This document is the authoritative specification for all file formats used by **linguae**. It is intentionally self-contained so it can be pasted directly into an external AI agent's context when authoring study material.
+This document is the authoritative specification for all file formats used by **Linguae**. It is intentionally self-contained so it can be pasted directly into an external AI agent's context when authoring study material.
 
 ## 1. AI Annotated Text Format (`.linguae.md`)
 
@@ -156,7 +156,7 @@ Duplicate normalized headwords inside the *same* import batch produce a validati
 
 ## 3. Canonical WebDAV JSON Files (`schemaVersion: 1`)
 
-These are written and synced by **linguae** itself (humans and AI agents normally use Formats 1 & 2 above for authoring).
+These are written and synced by **Linguae** itself (humans and AI agents normally use Formats 1 & 2 above for authoring).
 
 ### `meta.json`
 ```json
@@ -222,7 +222,7 @@ These are written and synced by **linguae** itself (humans and AI agents normall
 You can hand this prompt directly to any external AI agent:
 
 ````text
-Write an annotated language-learning text in the linguae `.linguae.md` format:
+Write an annotated language-learning text in the Linguae `.linguae.md` format:
 
 1. Start with YAML frontmatter containing `title`, `language` (lowercase ISO code), and optional `tags` and `source`.
 2. In the body, wrap ONLY words or phrases worth explaining using `{{surface|id}}` (e.g., `{{ging|1}}`).
