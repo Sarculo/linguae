@@ -39,7 +39,7 @@ Internal data models distinguish between dictionary-level meaning and occurrence
   - An **optional highlight toggle** in the reader chrome (default: **`OFF`**) subtly highlights annotated spans when turned on.
 - **Clicking / tapping text**:
   - Clicking an **annotated word or span** (including any part of a multi-word or discontiguous span, e.g., either `fängt` or `an` for `{{fängt|2}} ... {{an|2}}`) opens the **Floating Popover** anchored near the clicked word.
-  - Selecting a **multi-word phrase** and triggering annotate (or clicking an unannotated word) opens the **Floating Popover** in unannotated lookup mode.
+  - Selecting a **multi-word phrase** displays an independent fixed floating hint (`Press <Shortcut> to annotate`, default **`Enter`**, configurable under **Settings → Reading Preferences**) without shifting article layout. Pressing the shortcut opens the **Floating Popover** for the selected phrase (`DEC-028`).
 - **Text editing entrance (`DEC-011`)**:
   - No inline live WYSIWYG text editing while reading.
   - Provide a clear **`Edit text`** button/menu action that opens the dedicated Text Editor view (see §3.4).

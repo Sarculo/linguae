@@ -64,6 +64,7 @@ export interface AppSettings {
   wiktionaryEnabled: boolean;
   autoCheckUpdates: boolean;
   updateRepo: string;
+  annotatePhraseShortcut: string;
   lastSyncedAt?: string;
 }
 
@@ -77,6 +78,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   wiktionaryEnabled: true,
   autoCheckUpdates: true,
   updateRepo: 'Sarculo/linguae',
+  annotatePhraseShortcut: 'Enter',
 };
 
 export interface UpdateCheckResult {

@@ -16,7 +16,7 @@
   - [architecture.md](./architecture.md)
   - [formats.md](./formats.md)
   - [pwa-hosting.md](./pwa-hosting.md)
-  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-027`)
+  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-028`)
   - [status-and-roadmap.md](./status-and-roadmap.md)
 - **M1 — Core Engine & Formats** (`src/core/`): models, normalizer, `{{surface|id}}` parser/serializer/validator/editor, script-general tokenizer, `.linguae.md` & `.linguae-dict.yaml`/`.json` importers, safe-import + local-only conflict engine, entry-level sync merge.
 - **M2 — Local-First Web App** (`src/platform/`, `src/ui/`): IndexedDB (`linguae_v1`) & `MemoryStorage` adapters, CSS Modules paper theme, all 7 views + `FloatingPopover` + sample German text loader.
@@ -40,6 +40,9 @@
   - General **`Notes`** collection (`Header` + `Content`, synced & locally cached via `<webdav-root>/notes/<id>.json`, IndexedDB `DB_VERSION = 2`, `LocalFileStorage`, Tauri IPC, and `NotesView`).
   - Position-based `[^id]` footnote citations across TS and Rust (`markup`, `editor`, `validator`, `TUI`), fixed-position **`* Note`** button in `ReaderView`, clickable superscript **`*`** pill markers, and draggable **`NoteCitationPopover`** (`New Note` / `Attach Existing Note`).
   - Word popover UX fixes (`2a`–`2f`): removed `"Not annotated yet"` copy, renamed `Headword (Lemma)` → `Headword`, unannotated words open directly into `Add Note` with `Link Existing Headword` at bottom, blank `Headword` defaults to selected word on save, removed `Explanation`/`Here:` placeholders, and replaced auto-popping lists with explicit right-side triangle buttons (`▾` / `▴`).
+- **Post-`v1.1.0` (`DEC-028`)**:
+  - Replaced inline `"Selected …"` alert bar in `ReaderView` with an independent fixed bottom-center floating hint (`Press <Shortcut> to annotate`).
+  - Added configurable `annotatePhraseShortcut` in `AppSettings` (TS + Rust, default `"Enter"`), adjustable in **Settings → Reading Preferences** via key-capture input + `Reset`.
 - **Verified (`v1.1.0`):**
   - Web/PWA: `npm run typecheck` (0 errors), `npm test` (**9/9 files, 50/50 tests passing**), `npm run build` (PWA clean), and `VITE_DISABLE_PWA=true npm run build` (clean Tauri build, no `registerSW.js`).
   - Rust workspace: `cargo test --offline --workspace` (**9/9 tests passing**: 7 in `linguae-core`, 2 in `linguae-tui`) and `cargo check --offline --workspace` (0 warnings, including `src-tauri`).

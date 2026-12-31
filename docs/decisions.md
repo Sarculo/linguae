@@ -330,3 +330,16 @@ This file records every significant product and technical decision — **Approve
     - Blank `Headword` defaults to `target.surface.trim()` on save, preventing lost `Explanation`/`Details` entries.
     - Placeholder text is removed from `Explanation`, `Here:`, and `Headword`.
 - **Consequences:** General grammar/background/reading notes stay cleanly decoupled from word definitions, remain synced across devices, and survive word edits. Unannotated word annotation is faster and eliminates the lost-explanation bug.
+
+---
+
+### `DEC-028` — Floating Phrase-Annotation Hint & Configurable Shortcut
+- **Status:** Approved
+- **Date:** 2026-12-31
+- **Context:** When selecting multiple words in Reading Mode, the inline `"Selected …"` bar pushed article content down. The user asked to remove that inline alert, display an independent floating hint (`Press Enter to annotate`), trigger phrase annotation via that keyboard shortcut, and make the shortcut configurable in **Settings**.
+- **Decision:**
+  - Remove the inline `.selectionBar` above the reading body in `ReaderView`.
+  - Render an independent fixed floating pill (`Press <Shortcut> to annotate`, `pointer-events: none`, bottom-center so it never collides with the bottom-right `* Note` button) whenever a multi-word phrase is selected and no popover is open.
+  - Pressing the configured shortcut (default `Enter`) opens the `Add Note` popover for the selected phrase and clears the selection; `Escape` or collapsing the selection dismisses the hint.
+  - Persist `annotatePhraseShortcut` in `AppSettings` (TS + Rust `linguae-core`, default `"Enter"`), configurable under **Settings → Reading Preferences** via a key-capture input (`Annotate Selected Phrase Shortcut`) with a **`Reset`** button.
+- **Consequences:** Selecting phrases no longer shifts reading layout and supports fast keyboard-driven annotation with user-customizable bindings.

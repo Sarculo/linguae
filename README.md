@@ -30,7 +30,7 @@ Before making any design or code change, read [AGENTS.md](./AGENTS.md) and the d
 | [docs/formats.md](./docs/formats.md) | AI import formats (`.linguae.md`, `.linguae-dict.yaml`), canonical JSON schemas, prompt template |
 | [docs/ai-authoring-instructions.md](./docs/ai-authoring-instructions.md) | Standalone copy-pasteable instructions you can hand to any AI to write notes for **Linguae** |
 | [docs/pwa-hosting.md](./docs/pwa-hosting.md) | Private HTTPS self-hosting guide for iPhone Home Screen PWA |
-| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-027`) including approved, rejected, and deferred choices |
+| [docs/decisions.md](./docs/decisions.md) | Complete decision log (`DEC-001`–`DEC-028`) including approved, rejected, and deferred choices |
 | [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) | Current state, ordered milestones, prerequisites, and open questions |
 
 ## Project Status

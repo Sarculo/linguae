@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../state/AppContext';
+import {
+  DEFAULT_ANNOTATE_PHRASE_SHORTCUT,
+  shortcutFromKeyboardEvent,
+} from '../utils/shortcut';
 import styles from './SettingsView.module.css';
 
 function formatBytes(bytes: number): string {
@@ -347,6 +351,45 @@ export function SettingsView() {
               })
             }
           />
+        </div>
+
+        <div className={styles.field} style={{ maxWidth: '340px' }}>
+          <label className={styles.label} htmlFor="set-annotate-shortcut">
+            Annotate Selected Phrase Shortcut
+          </label>
+          <div className={styles.actions} style={{ marginTop: 0 }}>
+            <input
+              id="set-annotate-shortcut"
+              type="text"
+              readOnly
+              className={styles.input}
+              style={{ flex: 1, minWidth: '140px' }}
+              value={form.annotatePhraseShortcut}
+              onKeyDown={(e) => {
+                const captured = shortcutFromKeyboardEvent(e.nativeEvent);
+                if (!captured) {
+                  return;
+                }
+                e.preventDefault();
+                setForm({ ...form, annotatePhraseShortcut: captured });
+              }}
+            />
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() =>
+                setForm({
+                  ...form,
+                  annotatePhraseShortcut: DEFAULT_ANNOTATE_PHRASE_SHORTCUT,
+                })
+              }
+            >
+              Reset
+            </button>
+          </div>
+          <p className={styles.note} style={{ marginTop: '0.35rem', marginBottom: 0 }}>
+            Click the box and press a key or combination, then save preferences.
+          </p>
         </div>
 
         <button type="button" className={styles.primaryBtn} onClick={() => void handleSave()}>

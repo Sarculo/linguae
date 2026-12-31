@@ -209,6 +209,8 @@ pub struct AppSettings {
     pub auto_check_updates: bool,
     #[serde(default = "default_update_repo")]
     pub update_repo: String,
+    #[serde(default = "default_annotate_phrase_shortcut")]
+    pub annotate_phrase_shortcut: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_synced_at: Option<String>,
 }
@@ -233,6 +235,10 @@ fn default_update_repo() -> String {
     "Sarculo/linguae".to_string()
 }
 
+fn default_annotate_phrase_shortcut() -> String {
+    "Enter".to_string()
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -245,6 +251,7 @@ impl Default for AppSettings {
             wiktionary_enabled: true,
             auto_check_updates: true,
             update_repo: default_update_repo(),
+            annotate_phrase_shortcut: default_annotate_phrase_shortcut(),
             last_synced_at: None,
         }
     }

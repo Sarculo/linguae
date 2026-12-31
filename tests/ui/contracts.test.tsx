@@ -427,4 +427,70 @@ describe('UI contracts (AGENTS.md invariants)', () => {
     expect(afterRemove?.bodyMarkup).not.toContain('[^n1]');
     expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
   });
+
+  it('shows independent floating shortcut hint for phrase selection and allows configuring the shortcut in Settings', async () => {
+    const user = userEvent.setup();
+    const storage = await seedSampleApp();
+    render(<App storage={storage} http={noopHttp} />);
+
+    // Open Reader and select a multi-word phrase inside a plain text span
+    await user.click(await screen.findByRole('button', { name: 'Read' }));
+    const plainWord = screen.getByText('schneller');
+    const plainContainer = plainWord.parentElement as HTMLElement;
+    const textNode = plainWord.firstChild as Text;
+
+    const origGetSelection = window.getSelection;
+    const mockRange = {
+      startContainer: textNode,
+      startOffset: 0,
+      endContainer: textNode,
+      endOffset: textNode.length,
+      getBoundingClientRect: () => ({ top: 10, left: 10, bottom: 28, right: 90 }),
+    };
+    window.getSelection = (() => ({
+      isCollapsed: false,
+      rangeCount: 1,
+      toString: () => 'schneller zu',
+      getRangeAt: () => mockRange,
+      removeAllRanges: () => {},
+    })) as unknown as typeof window.getSelection;
+
+    try {
+      // Expand text node temporarily so selection length fits within bounds
+      const origVal = textNode.nodeValue;
+      textNode.nodeValue = 'schneller zu';
+      fireEvent.mouseUp(plainContainer);
+      expect(screen.queryByText(/Selected “/i)).not.toBeInTheDocument();
+      const status = await screen.findByRole('status');
+      expect(status).toHaveTextContent('Press Enter to annotate');
+
+      // Pressing Enter opens the Add Note popover for the selected phrase
+      fireEvent.keyDown(window, { key: 'Enter' });
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByLabelText('Headword')).toBeInTheDocument();
+      expect(within(dialog).getByText('schneller zu')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+      textNode.nodeValue = origVal;
+    } finally {
+      window.getSelection = origGetSelection;
+    }
+
+    // Configure custom shortcut in Settings -> Reading Preferences
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    await user.click(within(nav).getByRole('button', { name: 'Settings' }));
+    const shortcutInput = screen.getByLabelText('Annotate Selected Phrase Shortcut') as HTMLInputElement;
+    expect(shortcutInput).toHaveValue('Enter');
+    expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
+
+    fireEvent.keyDown(shortcutInput, { key: 'e', ctrlKey: true });
+    expect(shortcutInput).toHaveValue('Ctrl+E');
+    await user.click(screen.getByRole('button', { name: 'Save Preferences' }));
+    expect((await storage.getSettings()).annotatePhraseShortcut).toBe('Ctrl+E');
+
+    // Reset back to Enter
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(shortcutInput).toHaveValue('Enter');
+    await user.click(screen.getByRole('button', { name: 'Save Preferences' }));
+    expect((await storage.getSettings()).annotatePhraseShortcut).toBe('Enter');
+  });
 });

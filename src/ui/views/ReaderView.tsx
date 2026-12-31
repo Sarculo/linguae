@@ -7,6 +7,7 @@ import {
 } from '../components/FloatingPopover';
 import { NoteCitationPopover } from '../components/NoteCitationPopover';
 import { useApp } from '../state/AppContext';
+import { matchesShortcut, normalizeShortcutString } from '../utils/shortcut';
 import styles from './ReaderView.module.css';
 
 export interface ReaderViewProps {
@@ -54,6 +55,45 @@ export function ReaderView({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [noteInsertMode]);
+
+  const activeAnnotateShortcut = normalizeShortcutString(settings.annotatePhraseShortcut);
+
+  useEffect(() => {
+    if (!phraseSelection || popoverTarget || notePopoverTarget) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPhraseSelection(null);
+        return;
+      }
+      if (matchesShortcut(e, activeAnnotateShortcut)) {
+        e.preventDefault();
+        setPopoverTarget({
+          kind: 'unannotated',
+          surface: phraseSelection.surface,
+          plainStart: phraseSelection.plainStart,
+          plainEnd: phraseSelection.plainEnd,
+          anchor: phraseSelection.anchor,
+        });
+        setNotePopoverTarget(null);
+        setPhraseSelection(null);
+        window.getSelection()?.removeAllRanges();
+      }
+    };
+    const onSelectionChange = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) {
+        setPhraseSelection(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('selectionchange', onSelectionChange);
+    };
+  }, [activeAnnotateShortcut, notePopoverTarget, phraseSelection, popoverTarget]);
 
   const parsed = useMemo(() => parseBodyMarkup(doc.bodyMarkup), [doc.bodyMarkup]);
 
@@ -219,32 +259,6 @@ export function ReaderView({
         </div>
       )}
 
-      {phraseSelection && (
-        <div className={styles.selectionBar}>
-          <span>Selected “{phraseSelection.surface}”</span>
-          <button
-            type="button"
-            className={styles.selectionBtn}
-            onClick={() => {
-              setPopoverTarget({
-                kind: 'unannotated',
-                surface: phraseSelection.surface,
-                plainStart: phraseSelection.plainStart,
-                plainEnd: phraseSelection.plainEnd,
-                anchor: phraseSelection.anchor,
-              });
-              setNotePopoverTarget(null);
-              setPhraseSelection(null);
-            }}
-          >
-            Annotate Phrase
-          </button>
-          <button type="button" className={styles.btn} onClick={() => setPhraseSelection(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
-
       <div
         className={`${styles.readingBody} ${noteInsertMode ? styles.noteInsertCursor : ''}`}
         style={{ fontSize: `${settings.fontSizePx}px` }}
@@ -359,6 +373,12 @@ export function ReaderView({
           );
         })}
       </div>
+
+      {phraseSelection && !popoverTarget && !notePopoverTarget && (
+        <div className={styles.phraseHintLayer} role="status" aria-live="polite">
+          Press <kbd className={styles.phraseHintKey}>{activeAnnotateShortcut}</kbd> to annotate
+        </div>
+      )}
 
       <div className={styles.floatingNoteControl}>
         {noteInsertMode && (
