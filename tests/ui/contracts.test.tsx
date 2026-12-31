@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { App } from '../../src/App';
@@ -90,7 +90,7 @@ describe('UI contracts (AGENTS.md invariants)', () => {
     expect(within(dialog).getByText('Here:')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(
-      within(dialog).getByRole('button', { name: 'Import explanation from…' }),
+      within(dialog).getByRole('button', { name: 'Import Explanation From…' }),
     ).toBeInTheDocument();
 
     // Popover must be read-only (no textboxes yet) and Details collapsed until clicked
@@ -166,25 +166,130 @@ describe('UI contracts (AGENTS.md invariants)', () => {
     expect(screen.getByText('to walk; to leave')).toBeInTheDocument();
     expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
 
-    // Resolve via Use incoming
-    await user.click(screen.getByRole('button', { name: 'Use incoming' }));
+    // Resolve via Use Incoming
+    await user.click(screen.getByRole('button', { name: 'Use Incoming' }));
     expect(screen.getByText(/No unresolved import conflicts/i)).toBeInTheDocument();
     expect((await storage.getDictionary('de'))?.entries.gehen?.explanation).toBe(
       'to walk; to leave',
     );
   });
 
-  it('opens dedicated Edit text mode from Reader', async () => {
+  it('opens dedicated Edit Text mode from Reader', async () => {
     const user = userEvent.setup();
     const storage = await seedSampleApp();
     render(<App storage={storage} http={noopHttp} />);
 
     await user.click(await screen.findByRole('button', { name: 'Read' }));
-    await user.click(screen.getByRole('button', { name: 'Edit text' }));
+    await user.click(screen.getByRole('button', { name: 'Edit Text' }));
 
-    expect(screen.getByRole('heading', { name: 'Edit text' })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Body markup/i)).toHaveValue(
+    expect(screen.getByRole('heading', { name: 'Edit Text' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Body Markup/i)).toHaveValue(
       (await storage.getText('sample-1'))?.bodyMarkup,
     );
+  });
+
+  it('supports dragging the reading FloatingPopover by its header', async () => {
+    const user = userEvent.setup();
+    const storage = await seedSampleApp();
+    render(<App storage={storage} http={noopHttp} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Read' }));
+    await user.click(screen.getByText('ging'));
+
+    const dialog = await screen.findByRole('dialog');
+    const handle = within(dialog).getByTestId('popover-drag-handle');
+
+    const downEvent = new Event('pointerdown', { bubbles: true, cancelable: true });
+    Object.assign(downEvent, { clientX: 100, clientY: 100, button: 0, pointerType: 'mouse' });
+    fireEvent(handle, downEvent);
+
+    const moveEvent = new Event('pointermove', { bubbles: true, cancelable: true });
+    Object.assign(moveEvent, { clientX: 260, clientY: 220, pointerType: 'mouse' });
+    fireEvent(window, moveEvent);
+
+    const upEvent = new Event('pointerup', { bubbles: true, cancelable: true });
+    Object.assign(upEvent, { clientX: 260, clientY: 220, pointerType: 'mouse' });
+    fireEvent(window, upEvent);
+
+    expect(dialog.style.left).toBe('160px');
+    expect(dialog.style.top).toBe('120px');
+  });
+
+  it('supports multi-file import accumulation, single-file preview, removal, and separate Paste Contents', async () => {
+    const user = userEvent.setup();
+    const storage = new MemoryStorage();
+    render(<App storage={storage} http={noopHttp} />);
+
+    const nav = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    await user.click(within(nav).getByRole('button', { name: 'Import' }));
+
+    // Removed "(Optional)" and "Source Label"; custom English Select Files button exists
+    expect(screen.getByText('Choose Files')).toBeInTheDocument();
+    expect(screen.queryByText(/Optional/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Source Label/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select Files' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Paste Contents')).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
+
+    const fileInput = screen.getByLabelText('Upload Files') as HTMLInputElement;
+    const file1 = new File(
+      [
+        '---\ntitle: Text One\nlanguage: de\n---\n\nHallo {{Welt|1}}.\n\n---annotations---\n1:\n  lemma: Welt\n  explanation: world\n',
+      ],
+      'one.linguae.md',
+      { type: 'text/markdown', lastModified: 1 },
+    );
+    const file2 = new File(
+      [
+        '---\ntitle: Text Two\nlanguage: fr\n---\n\nBonjour {{monde|1}}.\n\n---annotations---\n1:\n  lemma: monde\n  explanation: world\n',
+      ],
+      'two.linguae.md',
+      { type: 'text/markdown', lastModified: 2 },
+    );
+    const file3 = new File(['---\ntitle: Remove Me\nlanguage: en\n---\n\nSkip.\n'], 'three.linguae.md', {
+      type: 'text/markdown',
+      lastModified: 3,
+    });
+
+    // First selection adds file1
+    await user.upload(fileInput, [file1]);
+    expect(await screen.findByText('one.linguae.md')).toBeInTheDocument();
+    // No content preview shown automatically
+    expect(screen.queryByRole('region', { name: 'Contents' })).not.toBeInTheDocument();
+
+    // Second selection appends file2 & file3 without overwriting file1
+    await user.upload(fileInput, [file2, file3]);
+    expect(await screen.findByText('one.linguae.md')).toBeInTheDocument();
+    expect(screen.getByText('two.linguae.md')).toBeInTheDocument();
+    expect(screen.getByText('three.linguae.md')).toBeInTheDocument();
+
+    // Clicking a file shows ONLY that file's content under Contents
+    await user.click(screen.getByRole('button', { name: 'one.linguae.md' }));
+    const preview = screen.getByRole('region', { name: 'Contents' });
+    expect(within(preview).getByText(/Text One/)).toBeInTheDocument();
+    expect(within(preview).queryByText(/Text Two/)).not.toBeInTheDocument();
+
+    // Switching to another file replaces preview
+    await user.click(screen.getByRole('button', { name: 'two.linguae.md' }));
+    expect(within(screen.getByRole('region', { name: 'Contents' })).getByText(/Text Two/)).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Contents' })).queryByText(/Text One/)).not.toBeInTheDocument();
+
+    // Remove file3 via × button
+    await user.click(screen.getByRole('button', { name: 'Remove three.linguae.md' }));
+    expect(screen.queryByText('three.linguae.md')).not.toBeInTheDocument();
+
+    // Import remaining 2 files in one batch
+    await user.click(screen.getByRole('button', { name: 'Import Files' }));
+    expect(await screen.findByText('Import Completed')).toBeInTheDocument();
+    expect(screen.getByText(/2 succeeded, 0 failed/i)).toBeInTheDocument();
+
+    const texts = await storage.listTexts();
+    expect(texts.map((t) => t.title).sort()).toEqual(['Text One', 'Text Two']);
+
+    // Personal Dictionary tab also has Choose Files + Paste Contents without Source Label
+    await user.click(screen.getByRole('button', { name: 'Personal Dictionary Batch (.yaml / .json)' }));
+    expect(screen.getByText('Choose Files')).toBeInTheDocument();
+    expect(screen.queryByText(/Source Label/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Paste Contents')).toBeInTheDocument();
   });
 });

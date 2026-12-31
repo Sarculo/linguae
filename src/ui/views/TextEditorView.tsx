@@ -72,7 +72,7 @@ export function TextEditorView({ document: doc, onCancel, onSaved }: TextEditorV
   return (
     <section className={styles.container}>
       <div className={styles.header}>
-        <h1 className={styles.title}>Edit text</h1>
+        <h1 className={styles.title}>Edit Text</h1>
         <div className={styles.actions}>
           <button type="button" className={styles.secondaryBtn} onClick={onCancel}>
             Cancel
@@ -83,7 +83,7 @@ export function TextEditorView({ document: doc, onCancel, onSaved }: TextEditorV
             disabled={saving || errors.length > 0 || !title.trim() || !language.trim()}
             onClick={() => void handleSave()}
           >
-            Save changes
+            Save Changes
           </button>
         </div>
       </div>
@@ -118,7 +118,7 @@ export function TextEditorView({ document: doc, onCancel, onSaved }: TextEditorV
       <div className={styles.metaGrid}>
         <div>
           <label className={styles.label} htmlFor="edit-tags">
-            Tags (comma-separated)
+            Tags (Comma-Separated)
           </label>
           <input
             id="edit-tags"
@@ -130,7 +130,7 @@ export function TextEditorView({ document: doc, onCancel, onSaved }: TextEditorV
         </div>
         <div>
           <label className={styles.label} htmlFor="edit-source">
-            Source (optional)
+            Source (Optional)
           </label>
           <input
             id="edit-source"
@@ -144,7 +144,7 @@ export function TextEditorView({ document: doc, onCancel, onSaved }: TextEditorV
 
       <div className={styles.field}>
         <label className={styles.label} htmlFor="edit-markup">
-          Body markup (&#123;&#123;word|id&#125;&#125;)
+          Body Markup (&#123;&#123;word|id&#125;&#125;)
         </label>
         <textarea
           id="edit-markup"
@@ -177,7 +177,7 @@ export function TextEditorView({ document: doc, onCancel, onSaved }: TextEditorV
                   checked={pruneOrphans}
                   onChange={(e) => setPruneOrphans(e.target.checked)}
                 />
-                Clean up on save
+                Clean Up on Save
               </label>
             </div>
           )}

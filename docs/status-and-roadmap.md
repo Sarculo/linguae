@@ -1,7 +1,7 @@
 # Status & Roadmap — `linguae`
 
-**Last Updated:** 2026-12-30
-**Current Phase:** **`v1.0.0` — All Milestones Complete (M1–M5 + Standalone Pure-Rust Desktop TUI/CLI)**
+**Last Updated:** 2026-12-31
+**Current Phase:** **`v1.0.0` + Post-Release UX Polish** — Multi-file import, draggable popover, formal Title Case labels
 
 ## 1. Current Status
 
@@ -16,7 +16,7 @@
   - [architecture.md](./architecture.md)
   - [formats.md](./formats.md)
   - [pwa-hosting.md](./pwa-hosting.md)
-  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-023`)
+  - [decisions.md](./decisions.md) (`DEC-001`–`DEC-024`)
   - [status-and-roadmap.md](./status-and-roadmap.md)
 - **M1 — Core Engine & Formats** (`src/core/`): models, normalizer, `{{surface|id}}` parser/serializer/validator/editor, script-general tokenizer, `.linguae.md` & `.linguae-dict.yaml`/`.json` importers, safe-import + local-only conflict engine, entry-level sync merge.
 - **M2 — Local-First Web App** (`src/platform/`, `src/ui/`): IndexedDB (`linguae_v1`) & `MemoryStorage` adapters, CSS Modules paper theme, all 7 views + `FloatingPopover` + sample German text loader.

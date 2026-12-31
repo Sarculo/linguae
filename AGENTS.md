@@ -10,7 +10,7 @@ Read these documents **in order** before proposing architecture changes, modifyi
 2. [docs/product-spec.md](./docs/product-spec.md) — Exact UI terminology, user flows, popover behavior, editing modes, and dictionary UX.
 3. [docs/architecture.md](./docs/architecture.md) — Option A platform strategy, module boundaries, TypeScript schemas, WebDAV sync, and testing.
 4. [docs/formats.md](./docs/formats.md) — Authoritative AI import formats (`.linguae.md`, `.linguae-dict.yaml`/`.json`) and canonical WebDAV JSON schemas.
-5. [docs/decisions.md](./docs/decisions.md) — Full decision log (`DEC-001`–`DEC-023`): approved, rejected, and deferred choices. **Read rejected decisions so you never re-introduce them.**
+5. [docs/decisions.md](./docs/decisions.md) — Full decision log (`DEC-001`–`DEC-024`): approved, rejected, and deferred choices. **Read rejected decisions so you never re-introduce them.**
 6. [docs/status-and-roadmap.md](./docs/status-and-roadmap.md) — Current implementation status, milestone order, prerequisites, and open questions.
 
 ## 2. Ten Non-Negotiable Invariants (Hard Rules)
@@ -33,7 +33,7 @@ Never violate any of the following rules without an explicit decision from the u
 - Keep `src/core/` **100% pure TypeScript** with zero dependencies on React, DOM APIs, IndexedDB, `fetch` globals where avoidable (inject HTTP/storage adapters), or Tauri APIs. Core logic must run directly in Vitest.
 - Keep `src/platform/` as the sole boundary between `src/core/` and runtime APIs (`PlatformStorage`, `PlatformHttp`, `StarDictEngine`, `SecureCredentialStore`).
 - Keep WebDAV behind the `SyncBackend` interface so a custom sync server can replace or sit beside WebDAV in the future without rewriting domain logic.
-- Store `TextDocument.bodyMarkup` directly in the canonical `{{surface|id}}` format. Occasional text edits happen in a dedicated **`Edit text`** mode — never build a fragile live WYSIWYG offset-tracking editor in reading mode.
+- Store `TextDocument.bodyMarkup` directly in the canonical `{{surface|id}}` format. Occasional text edits happen in a dedicated **`Edit Text`** mode — never build a fragile live WYSIWYG offset-tracking editor in reading mode.
 
 ## 4. Documentation Maintenance Protocol
 
@@ -42,7 +42,7 @@ Whenever you make a meaningful change to code, schemas, UX, dependencies, or too
 1. **Update [docs/status-and-roadmap.md](./docs/status-and-roadmap.md)** — record what changed, what is complete, what is blocked, and any newly surfaced open questions.
 2. **Update [docs/decisions.md](./docs/decisions.md)** — record every new architectural or product decision (approved, rejected, or superseded). **Never delete rejected decisions.** If a past decision changes, mark the old entry `Superseded by DEC-XXX` and add a new entry referencing it.
 3. **Sync specs with code** — keep [docs/product-spec.md](./docs/product-spec.md), [docs/architecture.md](./docs/architecture.md), and [docs/formats.md](./docs/formats.md) accurately aligned with the actual codebase. If documentation and code disagree, stop and resolve the discrepancy explicitly before continuing.
-4. **Preserve UI copy contracts** — verify exact strings (`Explanation`, `Here:`, `Details`, `Edit`, `Import explanation from…`, `Edit text`) whenever touching UI components or tests.
+4. **Preserve UI copy contracts** — verify exact formal Title Case strings (`Explanation`, `Here:`, `Details`, `Edit`, `Import Explanation From…`, `Edit Text`) whenever touching UI components or tests.
 5. **Respect the current milestone** — do not jump ahead into later milestones (e.g., adding Tauri Rust bindings or StarDict parsers) before completing the active milestone unless the user explicitly asks.
 
 ## 5. Quick Decision Index

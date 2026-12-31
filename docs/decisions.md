@@ -263,3 +263,16 @@ This file records every significant product and technical decision — **Approve
   - **CI & Releases**: Add `.github/workflows/ci.yml` (web + Rust workspace verification on push/PR) and `.github/workflows/release.yml` (building standalone `linguae` TUI/CLI binaries, Tauri desktop installers, Android `.apk`, and `linguae-pwa-dist.tar.gz` on `v*` tags / manual dispatch).
 - **Alternatives Considered:** Manual local builds on each target OS only; requiring a paid Apple Developer account for native iOS builds.
 - **Consequences:** Every target platform builds reproducibly without locking the user into paid app stores or public cloud hosting.
+
+---
+
+### `DEC-024` — Post-`v1.0.0` UX Refinements (Multi-File Import, Draggable Popover, Formal Title Case)
+- **Status:** Approved
+- **Date:** 2026-12-31
+- **Context:** After testing `v1.0.0` on Windows, the user requested three refinements: (1) multi-file accumulating import with custom English button (avoiding OS-localized `选择文件`/`未选择文件` from native `<input type="file">`), no `Source Label`, no `(Optional)`, single-file on-click `Contents` preview, and a separate `Paste Contents` block; (2) draggable reading popover; and (3) consistent, formal Title Case capitalization across UI headings, labels, and buttons.
+- **Decision:**
+  - Hide the native `<input type="file" multiple>` behind a custom English **`Select Files`** button, accumulate selections across multiple dialog opens, list files with **`×`** remove buttons, show **`Contents`** only for the single clicked file, remove `Source Label` and `(Optional)`, and separate **`Paste Contents`** into its own card below for both import modes.
+  - Enable pointer-drag repositioning on the reading **`FloatingPopover`** via its header bar (clamped to viewport, resetting anchor when clicking a new word).
+  - Standardize UI headings, labels, tabs, and buttons across Web/Tauri and TUI to formal **Title Case** (`Import Explanation From…`, `Edit Text`, `New Text`, `Save Settings`, etc.), keeping full sentences in sentence case and continuing to prohibit `"default"` / `"contextual"`.
+- **Alternatives Considered:** Relying on native `<input type="file">` (rejected because OS locale forces Chinese text on Chinese Windows systems).
+- **Consequences:** Consistent English UI regardless of OS locale, smoother batch AI-note imports, and ergonomic reading popover placement.

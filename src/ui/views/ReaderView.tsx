@@ -137,10 +137,10 @@ export function ReaderView({
               checked={showHighlights}
               onChange={(e) => setShowHighlights(e.target.checked)}
             />
-            Highlight annotated spans
+            Highlight Annotated Spans
           </label>
           <button type="button" className={styles.btn} onClick={onEditText}>
-            Edit text
+            Edit Text
           </button>
         </div>
       </div>
@@ -152,7 +152,7 @@ export function ReaderView({
 
       {parsed.errors.length > 0 && (
         <div className={styles.errorBox}>
-          Markup warning: {parsed.errors[0]?.message} Use <strong>Edit text</strong> to fix.
+          Markup warning: {parsed.errors[0]?.message} Use <strong>Edit Text</strong> to fix.
         </div>
       )}
 
@@ -173,7 +173,7 @@ export function ReaderView({
               setPhraseSelection(null);
             }}
           >
-            Annotate phrase
+            Annotate Phrase
           </button>
           <button type="button" className={styles.btn} onClick={() => setPhraseSelection(null)}>
             Dismiss

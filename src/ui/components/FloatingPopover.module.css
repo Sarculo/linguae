@@ -14,10 +14,26 @@
 
 .header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.65rem;
+  margin: -0.25rem -0.25rem 0.65rem;
+  padding: 0.25rem;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.header:active {
+  cursor: grabbing;
+}
+
+.dragGrip {
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+  letter-spacing: -0.1em;
+  margin-right: 0.2rem;
+  line-height: 1;
 }
 
 .wordGroup {

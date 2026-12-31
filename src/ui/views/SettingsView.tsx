@@ -103,7 +103,7 @@ export function SettingsView() {
 
         <div className={styles.field}>
           <label className={styles.label} htmlFor="set-url">
-            WebDAV server URL
+            WebDAV Server URL
           </label>
           <input
             id="set-url"
@@ -118,7 +118,7 @@ export function SettingsView() {
         <div className={styles.grid}>
           <div>
             <label className={styles.label} htmlFor="set-root">
-              Root folder
+              Root Folder
             </label>
             <input
               id="set-root"
@@ -131,7 +131,7 @@ export function SettingsView() {
           </div>
           <div>
             <label className={styles.label} htmlFor="set-stardict-folder">
-              StarDict folder
+              StarDict Folder
             </label>
             <input
               id="set-stardict-folder"
@@ -160,7 +160,7 @@ export function SettingsView() {
           </div>
           <div>
             <label className={styles.label} htmlFor="set-pass">
-              Password / app token
+              Password / App Token
             </label>
             <input
               id="set-pass"
@@ -175,10 +175,10 @@ export function SettingsView() {
 
         <div className={styles.actions}>
           <button type="button" className={styles.primaryBtn} onClick={() => void handleSave()}>
-            Save settings
+            Save Settings
           </button>
           <button type="button" className={styles.secondaryBtn} onClick={() => void handleTest()}>
-            Test connection
+            Test Connection
           </button>
           <button
             type="button"
@@ -186,7 +186,7 @@ export function SettingsView() {
             disabled={syncStatus === 'syncing'}
             onClick={() => void (async () => { await saveSettings(form, password); await syncNow(); })()}
           >
-            {syncStatus === 'syncing' ? 'Syncing…' : 'Sync now'}
+            {syncStatus === 'syncing' ? 'Syncing…' : 'Sync Now'}
           </button>
         </div>
 
@@ -233,7 +233,7 @@ export function SettingsView() {
             className={styles.secondaryBtn}
             onClick={() => void handleDiscoverPacks()}
           >
-            Discover StarDict packs on WebDAV
+            Discover StarDict Packs on WebDAV
           </button>
         </div>
 
@@ -242,7 +242,7 @@ export function SettingsView() {
 
         {remotePacks.length > 0 && (
           <div style={{ marginTop: '0.75rem' }}>
-            <div className={styles.label}>Remote StarDict folders</div>
+            <div className={styles.label}>Remote StarDict Folders</div>
             {remotePacks.map((name) => (
               <div key={name} className={styles.packRow}>
                 <strong>{name}</strong>
@@ -261,7 +261,7 @@ export function SettingsView() {
                     disabled={busyPack === name}
                     onClick={() => void handleDownloadPack(name)}
                   >
-                    {busyPack === name ? 'Downloading…' : 'Cache locally'}
+                    {busyPack === name ? 'Downloading…' : 'Cache Locally'}
                   </button>
                 </div>
               </div>
@@ -270,7 +270,7 @@ export function SettingsView() {
         )}
 
         <div style={{ marginTop: '0.9rem' }}>
-          <div className={styles.label}>Cached offline StarDict packs</div>
+          <div className={styles.label}>Cached Offline StarDict Packs</div>
           {stardictPacks.length === 0 ? (
             <p className={styles.note} style={{ marginBottom: 0 }}>
               No StarDict packs cached on this device.
@@ -290,7 +290,7 @@ export function SettingsView() {
                   className={styles.secondaryBtn}
                   onClick={() => void removeStarDict(pack.name)}
                 >
-                  Remove cache
+                  Remove Cache
                 </button>
               </div>
             ))
@@ -312,7 +312,7 @@ export function SettingsView() {
 
         <div className={styles.field} style={{ maxWidth: '180px' }}>
           <label className={styles.label} htmlFor="set-font">
-            Reading font size (px)
+            Reading Font Size (px)
           </label>
           <input
             id="set-font"
@@ -331,7 +331,7 @@ export function SettingsView() {
         </div>
 
         <button type="button" className={styles.primaryBtn} onClick={() => void handleSave()}>
-          Save preferences
+          Save Preferences
         </button>
       </div>
     </section>

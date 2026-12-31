@@ -29,8 +29,8 @@ pub const LABEL_EXPLANATION: &str = "Explanation";
 pub const LABEL_HERE: &str = "Here:";
 pub const LABEL_DETAILS: &str = "Details";
 pub const LABEL_EDIT: &str = "Edit";
-pub const LABEL_IMPORT_FROM: &str = "Import explanation from…";
-pub const LABEL_EDIT_TEXT: &str = "Edit text";
+pub const LABEL_IMPORT_FROM: &str = "Import Explanation From…";
+pub const LABEL_EDIT_TEXT: &str = "Edit Text";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -1085,7 +1085,7 @@ impl App {
                 } else {
                     ""
                 };
-                lines.push(format!("\n{attach}[e] Add note   [i] {LABEL_IMPORT_FROM}   [Esc] close"));
+                lines.push(format!("\n{attach}[e] Add Note   [i] {LABEL_IMPORT_FROM}   [Esc] Close"));
             }
             lines.join("\n\n")
         };

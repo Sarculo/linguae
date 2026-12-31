@@ -58,6 +58,14 @@ export function FloatingPopover({
   const [showLookup, setShowLookup] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
+  const dragStateRef = useRef<{
+    startX: number;
+    startY: number;
+    origLeft: number;
+    origTop: number;
+    width: number;
+  } | null>(null);
 
   // Unannotated manual headword search picker
   const [pickerQuery, setPickerQuery] = useState('');
@@ -76,6 +84,8 @@ export function FloatingPopover({
     setShowLookup(false);
     setError(null);
     setPickerQuery('');
+    setDragPos(null);
+    dragStateRef.current = null;
   }, [target]);
 
   // Close on Escape or outside click
@@ -99,7 +109,63 @@ export function FloatingPopover({
     };
   }, [onClose]);
 
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') {
+      return;
+    }
+    const targetEl = e.target as HTMLElement;
+    if (targetEl.closest('button')) {
+      return;
+    }
+    const node = popoverRef.current;
+    if (!node) {
+      return;
+    }
+    const rect = node.getBoundingClientRect();
+    dragStateRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: rect.left,
+      origTop: rect.top,
+      width: rect.width,
+    };
+    e.preventDefault();
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const ds = dragStateRef.current;
+      if (!ds) {
+        return;
+      }
+      const nextLeft = ds.origLeft + (moveEvent.clientX - ds.startX);
+      const nextTop = ds.origTop + (moveEvent.clientY - ds.startY);
+      const maxLeft = Math.max(8, window.innerWidth - ds.width - 8);
+      const maxTop = Math.max(8, window.innerHeight - 60);
+      setDragPos({
+        left: Math.round(Math.min(maxLeft, Math.max(8, nextLeft))),
+        top: Math.round(Math.min(maxTop, Math.max(8, nextTop))),
+      });
+    };
+
+    const onUp = () => {
+      dragStateRef.current = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
   const positionStyle = useMemo(() => {
+    if (dragPos) {
+      return {
+        left: `${dragPos.left}px`,
+        top: `${dragPos.top}px`,
+      };
+    }
+
     const width = Math.min(360, window.innerWidth - 24);
     let left = target.anchor.left;
     if (left + width > window.innerWidth - 12) {
@@ -122,7 +188,7 @@ export function FloatingPopover({
       left: `${Math.round(left)}px`,
       bottom: `${Math.round(Math.max(12, window.innerHeight - target.anchor.top + 8))}px`,
     };
-  }, [target.anchor]);
+  }, [dragPos, target.anchor]);
 
   const exactCandidateKey = normalizeHeadwordKey(target.surface, doc.language);
   const exactCandidateRaw = dict?.entries[exactCandidateKey];
@@ -288,8 +354,15 @@ export function FloatingPopover({
       role="dialog"
       aria-label={`Note for ${target.surface}`}
     >
-      <div className={styles.header}>
+      <div
+        className={styles.header}
+        data-testid="popover-drag-handle"
+        onPointerDown={handleHeaderPointerDown}
+      >
         <div className={styles.wordGroup}>
+          <span className={styles.dragGrip} aria-hidden="true">
+            ⋮⋮
+          </span>
           <span className={styles.surface}>{target.surface}</span>
           {displayHeadword &&
             normalizeHeadwordKey(displayHeadword, doc.language) !==
@@ -312,7 +385,7 @@ export function FloatingPopover({
         <div>
           <div className={styles.field}>
             <label className={styles.fieldLabel} htmlFor="pop-lemma">
-              Headword (lemma)
+              Headword (Lemma)
             </label>
             <input
               id="pop-lemma"
@@ -415,7 +488,7 @@ export function FloatingPopover({
               className={styles.secondaryBtn}
               onClick={() => setShowLookup((prev) => !prev)}
             >
-              Import explanation from…
+              Import Explanation From…
             </button>
             {target.kind === 'annotated' && (
               <button
@@ -508,7 +581,7 @@ export function FloatingPopover({
               className={styles.secondaryBtn}
               onClick={() => setShowLookup((prev) => !prev)}
             >
-              Import explanation from…
+              Import Explanation From…
             </button>
           </div>
         </div>
@@ -540,7 +613,7 @@ export function FloatingPopover({
 
           <div className={styles.picker}>
             <label className={styles.fieldLabel} htmlFor="pop-picker">
-              Link existing headword
+              Link Existing Headword
             </label>
             <input
               id="pop-picker"
@@ -593,14 +666,14 @@ export function FloatingPopover({
                 })
               }
             >
-              Add note
+              Add Note
             </button>
             <button
               type="button"
               className={styles.secondaryBtn}
               onClick={() => setShowLookup((prev) => !prev)}
             >
-              Import explanation from…
+              Import Explanation From…
             </button>
           </div>
         </div>

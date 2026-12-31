@@ -81,21 +81,21 @@ function ConflictCard({ conflict }: { conflict: LocalConflict }) {
               className={styles.secondaryBtn}
               onClick={() => void resolveConflict(conflict.id, { action: 'keep_current' })}
             >
-              Keep current
+              Keep Current
             </button>
             <button
               type="button"
               className={styles.primaryBtn}
               onClick={() => void resolveConflict(conflict.id, { action: 'use_incoming' })}
             >
-              Use incoming
+              Use Incoming
             </button>
             <button
               type="button"
               className={styles.secondaryBtn}
               onClick={() => setMerging(true)}
             >
-              Merge manually
+              Merge Manually
             </button>
           </>
         ) : (
@@ -111,7 +111,7 @@ function ConflictCard({ conflict }: { conflict: LocalConflict }) {
                 })
               }
             >
-              Save merge
+              Save Merge
             </button>
             <button
               type="button"
@@ -137,7 +137,7 @@ export function ConflictsView({ languageFilter }: ConflictsViewProps) {
   return (
     <div>
       <div className={styles.banner}>
-        <strong>Local only:</strong> Import conflicts are stored on this device only and are{' '}
+        <strong>Local Only:</strong> Import conflicts are stored on this device only and are{' '}
         <strong>never synced to WebDAV</strong>. Existing Personal Dictionary entries are never
         overwritten automatically.
       </div>

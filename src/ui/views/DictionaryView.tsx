@@ -153,7 +153,7 @@ export function DictionaryView({ initialSubTab = 'entries' }: DictionaryViewProp
       <div className={styles.header}>
         <h1 className={styles.title}>Personal Dictionary</h1>
         <button type="button" className={styles.primaryBtn} onClick={beginNew}>
-          New entry
+          New Entry
         </button>
       </div>
 
@@ -264,7 +264,7 @@ export function DictionaryView({ initialSubTab = 'entries' }: DictionaryViewProp
             <div className={styles.detailPanel}>
               {editing ? (
                 <div>
-                  <h2 className={styles.entryWord}>{isNew ? 'New entry' : 'Edit entry'}</h2>
+                  <h2 className={styles.entryWord}>{isNew ? 'New Entry' : 'Edit Entry'}</h2>
                   <div className={styles.section}>
                     <label className={styles.label} htmlFor="dict-headword">
                       Headword
@@ -335,7 +335,7 @@ export function DictionaryView({ initialSubTab = 'entries' }: DictionaryViewProp
                       className={styles.secondaryBtn}
                       onClick={() => setShowLookup((prev) => !prev)}
                     >
-                      Import explanation from…
+                      Import Explanation From…
                     </button>
                   </div>
                 </div>
@@ -378,7 +378,7 @@ export function DictionaryView({ initialSubTab = 'entries' }: DictionaryViewProp
                 </div>
               ) : (
                 <div className={styles.empty}>
-                  Select an entry or click <strong>New entry</strong> to add one.
+                  Select an entry or click <strong>New Entry</strong> to add one.
                 </div>
               )}
             </div>

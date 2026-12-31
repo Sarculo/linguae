@@ -12,8 +12,8 @@ Internal data models distinguish between dictionary-level meaning and occurrence
 | Occurrence-level note (`TextAnnotation.here`) | **`Here:`** | Floating popover only |
 | Extended dictionary metadata (`DictionaryEntry.details`) | **`Details`** | Collapsed/linked in popover; shown directly in Personal Dictionary |
 | Enter popover editing | **`Edit`** | Floating popover (read-only by default) |
-| Supplement definition lookup | **`Import explanation from…`** | Popover edit mode (and quick action) & Personal Dictionary edit mode |
-| Enter body text editing | **`Edit text`** | Reader toolbar/menu |
+| Supplement definition lookup | **`Import Explanation From…`** | Popover edit mode (and quick action) & Personal Dictionary edit mode |
+| Enter body text editing | **`Edit Text`** | Reader toolbar/menu |
 | Toggle annotation highlights | *(Highlight toggle — off by default)* | Reader toolbar/menu |
 
 ## 2. Information Architecture
@@ -44,7 +44,7 @@ Internal data models distinguish between dictionary-level meaning and occurrence
   - Provide a clear **`Edit text`** button/menu action that opens the dedicated Text Editor view (see §3.4).
 
 ### 3.3 Floating Popover
-On desktop and tablet/mobile viewports, clicking a word opens a **floating popover** positioned near the clicked span (repositioned cleanly to stay within the viewport).
+On desktop and tablet/mobile viewports, clicking a word opens a **floating popover** positioned near the clicked span (repositioned cleanly to stay within the viewport). Users can drag the popover's header bar to reposition it anywhere inside the viewport while reading; clicking a new word resets it near the new anchor.
 
 #### State A: Annotated Span (Read-Only Default — `DEC-010`)
 - Always opens **read-only** (no active form inputs).
@@ -124,16 +124,21 @@ On desktop and tablet/mobile viewports, clicking a word opens a **floating popov
 
 ## 5. AI Import Flows
 
-Users can import:
-1. **Annotated Texts (`.linguae.md`)** — adds the text to the library, links all `{{surface|id}}` annotations, auto-adds any **missing** dictionary entries (`lemma` + `explanation` + optional `details`), and records **local-only conflicts** if any incoming `explanation` differs from an existing entry.
+Users can import in either mode (**`Annotated Text (.linguae.md)`** or **`Personal Dictionary Batch (.yaml / .json)`**) via two distinct blocks:
+
+1. **`Choose Files`** — Custom English **`Select Files`** button (never OS-localized native file-picker text). Supports selecting multiple files in one dialog **and** accumulating files across multiple selections without overwriting. Each selected file is listed below with a **`×`** remove button; no file content is shown automatically. Clicking one chosen file displays its content in the single-file **`Contents`** preview inside this block. No `Source Label` field is shown (filenames are used automatically).
+2. **`Paste Contents`** — Separate block directly below `Choose Files` for pasting raw `.linguae.md` or `.linguae-dict.yaml` / `.json` text directly.
+
+Import rules:
+1. **Annotated Texts (`.linguae.md`)** — adds each text to the library, links all `{{surface|id}}` annotations, auto-adds any **missing** dictionary entries (`lemma` + `explanation` + optional `details`), and records **local-only conflicts** if any incoming `explanation` differs from an existing entry.
 2. **Personal Dictionary Batches (`.linguae-dict.yaml` or `.linguae-dict.json`)** — auto-adds missing entries for `language`, leaves matching entries untouched (optionally filling empty `details`), and records **local-only conflicts** when `explanation` differs.
 
 Import must present a clear summary after completion:
-- Added texts (if text import)
+- Batch processed counts (succeeded / failed / total) and **`Open Text`** buttons for added texts
 - New dictionary entries added
 - Unchanged existing entries
-- Local-only conflicts flagged (with direct link to Conflicts view)
-- Any parse/validation errors (line-level or entry-level messages; never silently drop data)
+- Local-only conflicts flagged (with direct **`Review Local Conflicts`** link)
+- Any per-file parse/validation errors (line-level or entry-level messages; never silently drop data)
 
 Full format specifications live in [formats.md](./formats.md).
 

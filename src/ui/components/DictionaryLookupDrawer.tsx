@@ -56,7 +56,7 @@ export function DictionaryLookupDrawer({
   return (
     <div className={styles.drawer} role="region" aria-label="Dictionary lookup">
       <div className={styles.header}>
-        <span className={styles.title}>Import explanation from…</span>
+        <span className={styles.title}>Import Explanation From…</span>
         <button type="button" className={styles.closeBtn} onClick={onClose}>
           Close
         </button>
@@ -83,7 +83,7 @@ export function DictionaryLookupDrawer({
           disabled={loading}
           onClick={() => void runLookup(term)}
         >
-          Look up
+          Look Up
         </button>
       </div>
 

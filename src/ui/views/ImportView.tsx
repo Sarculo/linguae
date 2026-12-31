@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { useApp, type DictImportOutcome, type TextImportOutcome } from '../state/AppContext';
+import { useRef, useState } from 'react';
+import type { TextDocument, ValidationIssue } from '../../core';
+import { useApp } from '../state/AppContext';
 import styles from './ImportView.module.css';
 
 export interface ImportViewProps {
@@ -7,54 +8,222 @@ export interface ImportViewProps {
   onOpenConflicts: () => void;
 }
 
+interface SelectedFileItem {
+  id: string;
+  name: string;
+  size: number;
+  lastModified: number;
+  content: string;
+}
+
+interface BatchFileOutcome {
+  sourceLabel: string;
+  ok: boolean;
+  document?: TextDocument;
+  language?: string;
+  addedEntries: number;
+  detailsFilled: number;
+  unchangedEntries: number;
+  conflictsFlagged: number;
+  issues: ValidationIssue[];
+}
+
+interface BatchSummary {
+  ok: boolean;
+  fileCount: number;
+  succeededCount: number;
+  failedCount: number;
+  addedTexts: TextDocument[];
+  addedEntries: number;
+  detailsFilled: number;
+  unchangedEntries: number;
+  conflictsFlagged: number;
+  outcomes: BatchFileOutcome[];
+}
+
+function summarizeOutcomes(outcomes: BatchFileOutcome[]): BatchSummary {
+  const addedTexts: TextDocument[] = [];
+  let addedEntries = 0;
+  let detailsFilled = 0;
+  let unchangedEntries = 0;
+  let conflictsFlagged = 0;
+  let succeededCount = 0;
+  let failedCount = 0;
+
+  for (const out of outcomes) {
+    if (out.ok) {
+      succeededCount++;
+      if (out.document) {
+        addedTexts.push(out.document);
+      }
+    } else {
+      failedCount++;
+    }
+    addedEntries += out.addedEntries;
+    detailsFilled += out.detailsFilled;
+    unchangedEntries += out.unchangedEntries;
+    conflictsFlagged += out.conflictsFlagged;
+  }
+
+  return {
+    ok: failedCount === 0 && succeededCount > 0,
+    fileCount: outcomes.length,
+    succeededCount,
+    failedCount,
+    addedTexts,
+    addedEntries,
+    detailsFilled,
+    unchangedEntries,
+    conflictsFlagged,
+    outcomes,
+  };
+}
+
+function readFileAsText(file: File): Promise<string> {
+  if (typeof file.text === 'function') {
+    return file.text();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error(`Failed to read ${file.name}`));
+    reader.readAsText(file);
+  });
+}
+
 export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
   const { importAnnotatedText, importDictionaryBatch } = useApp();
-  const [mode, setMode] = useState<'text' | 'dict'>('text');
-  const [sourceLabel, setSourceLabel] = useState('');
-  const [raw, setRaw] = useState('');
-  const [importing, setImporting] = useState(false);
-  const [textOutcome, setTextOutcome] = useState<TextImportOutcome | null>(null);
-  const [dictOutcome, setDictOutcome] = useState<DictImportOutcome | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) {
+  const [mode, setMode] = useState<'text' | 'dict'>('text');
+  const [selectedFiles, setSelectedFiles] = useState<SelectedFileItem[]>([]);
+  const [previewFileId, setPreviewFileId] = useState<string | null>(null);
+  const [pastedRaw, setPastedRaw] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [summary, setSummary] = useState<BatchSummary | null>(null);
+
+  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) {
       return;
     }
-    setSourceLabel(file.name);
-    setRaw(await file.text());
-    if (file.name.endsWith('.yaml') || file.name.endsWith('.yml') || file.name.endsWith('.json')) {
-      setMode('dict');
-    } else if (file.name.endsWith('.md')) {
-      setMode('text');
+
+    const incoming: SelectedFileItem[] = [];
+    for (const file of Array.from(fileList)) {
+      const content = await readFileAsText(file);
+      incoming.push({
+        id: `${file.name}:${file.size}:${file.lastModified}`,
+        name: file.name,
+        size: file.size,
+        lastModified: file.lastModified,
+        content,
+      });
     }
+
+    // Reset native input so selecting again appends rather than re-emitting stale state
+    e.target.value = '';
+
+    setSelectedFiles((prev) => {
+      const existingIds = new Set(prev.map((item) => item.id));
+      const uniqueNew = incoming.filter((item) => !existingIds.has(item.id));
+      return [...prev, ...uniqueNew];
+    });
   };
 
-  const handleImport = async () => {
-    if (!raw.trim()) {
+  const handleRemoveFile = (id: string) => {
+    setSelectedFiles((prev) => prev.filter((item) => item.id !== id));
+    setPreviewFileId((prev) => (prev === id ? null : prev));
+  };
+
+  const handleImportFiles = async () => {
+    if (selectedFiles.length === 0) {
       return;
     }
     setImporting(true);
-    setTextOutcome(null);
-    setDictOutcome(null);
+    setSummary(null);
+    try {
+      const outcomes: BatchFileOutcome[] = [];
+      for (const file of selectedFiles) {
+        if (mode === 'text') {
+          const res = await importAnnotatedText(file.content, file.name);
+          outcomes.push({
+            sourceLabel: file.name,
+            ok: res.ok,
+            document: res.document,
+            addedEntries: res.addedEntries,
+            detailsFilled: res.detailsFilled,
+            unchangedEntries: res.unchangedEntries,
+            conflictsFlagged: res.conflictsFlagged,
+            issues: res.issues,
+          });
+        } else {
+          const res = await importDictionaryBatch(file.content, file.name, 'auto');
+          outcomes.push({
+            sourceLabel: file.name,
+            ok: res.ok,
+            language: res.language,
+            addedEntries: res.addedEntries,
+            detailsFilled: res.detailsFilled,
+            unchangedEntries: res.unchangedEntries,
+            conflictsFlagged: res.conflictsFlagged,
+            issues: res.issues,
+          });
+        }
+      }
+      setSummary(summarizeOutcomes(outcomes));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleImportPasted = async () => {
+    if (!pastedRaw.trim()) {
+      return;
+    }
+    setImporting(true);
+    setSummary(null);
     try {
       if (mode === 'text') {
-        const res = await importAnnotatedText(raw, sourceLabel.trim() || 'pasted.linguae.md');
-        setTextOutcome(res);
-      } else {
-        const res = await importDictionaryBatch(
-          raw,
-          sourceLabel.trim() || 'pasted.linguae-dict.yaml',
-          'auto',
+        const res = await importAnnotatedText(pastedRaw, 'pasted.linguae.md');
+        setSummary(
+          summarizeOutcomes([
+            {
+              sourceLabel: 'pasted.linguae.md',
+              ok: res.ok,
+              document: res.document,
+              addedEntries: res.addedEntries,
+              detailsFilled: res.detailsFilled,
+              unchangedEntries: res.unchangedEntries,
+              conflictsFlagged: res.conflictsFlagged,
+              issues: res.issues,
+            },
+          ]),
         );
-        setDictOutcome(res);
+      } else {
+        const res = await importDictionaryBatch(pastedRaw, 'pasted.linguae-dict.yaml', 'auto');
+        setSummary(
+          summarizeOutcomes([
+            {
+              sourceLabel: 'pasted.linguae-dict.yaml',
+              ok: res.ok,
+              language: res.language,
+              addedEntries: res.addedEntries,
+              detailsFilled: res.detailsFilled,
+              unchangedEntries: res.unchangedEntries,
+              conflictsFlagged: res.conflictsFlagged,
+              issues: res.issues,
+            },
+          ]),
+        );
       }
     } finally {
       setImporting(false);
     }
   };
 
-  const activeOutcome = mode === 'text' ? textOutcome : dictOutcome;
+  const previewFile = previewFileId
+    ? selectedFiles.find((item) => item.id === previewFileId) ?? null
+    : null;
 
   return (
     <section className={styles.container}>
@@ -72,55 +241,130 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
           className={`${styles.tabBtn} ${mode === 'text' ? styles.tabActive : ''}`}
           onClick={() => {
             setMode('text');
-            setTextOutcome(null);
-            setDictOutcome(null);
+            setSummary(null);
           }}
         >
-          Annotated text (.linguae.md)
+          Annotated Text (.linguae.md)
         </button>
         <button
           type="button"
           className={`${styles.tabBtn} ${mode === 'dict' ? styles.tabActive : ''}`}
           onClick={() => {
             setMode('dict');
-            setTextOutcome(null);
-            setDictOutcome(null);
+            setSummary(null);
           }}
         >
-          Personal Dictionary batch (.yaml / .json)
+          Personal Dictionary Batch (.yaml / .json)
         </button>
       </div>
 
+      {/* Block 1: Choose Files + Selected File List + Single-File Contents Preview */}
       <div className={styles.card}>
+        <span className={styles.label}>Choose Files</span>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept=".md,.yaml,.yml,.json,.txt"
+          className={styles.hiddenInput}
+          aria-label="Upload Files"
+          onChange={(e) => void handleFilesSelected(e)}
+        />
+
         <div className={styles.row}>
-          <label>
-            <span className={styles.label}>Choose file (optional)</span>
-            <input type="file" accept=".md,.yaml,.yml,.json,.txt" onChange={(e) => void handleFile(e)} />
-          </label>
-          <div style={{ flex: 1, minWidth: '180px' }}>
-            <label className={styles.label} htmlFor="import-source">
-              Source label
-            </label>
-            <input
-              id="import-source"
-              type="text"
-              className={styles.input}
-              style={{ width: '100%' }}
-              value={sourceLabel}
-              onChange={(e) => setSourceLabel(e.target.value)}
-              placeholder={mode === 'text' ? 'story.linguae.md' : 'vocab.linguae-dict.yaml'}
-            />
-          </div>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Select Files
+          </button>
         </div>
 
-        <label className={styles.label} htmlFor="import-raw">
-          Paste contents
+        {selectedFiles.length > 0 && (
+          <div className={styles.fileList} role="list" aria-label="Selected Files">
+            {selectedFiles.map((file) => {
+              const isPreviewed = previewFile?.id === file.id;
+              return (
+                <div
+                  key={file.id}
+                  role="listitem"
+                  className={`${styles.fileRow} ${isPreviewed ? styles.fileRowActive : ''}`}
+                >
+                  <button
+                    type="button"
+                    className={styles.fileSelectBtn}
+                    aria-pressed={isPreviewed}
+                    onClick={() =>
+                      setPreviewFileId((prev) => (prev === file.id ? null : file.id))
+                    }
+                  >
+                    <span className={styles.fileName}>{file.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.removeFileBtn}
+                    aria-label={`Remove ${file.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemoveFile(file.id);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {previewFile && (
+          <div className={styles.previewBlock} role="region" aria-label="Contents">
+            <div className={styles.previewHeader}>
+              <span className={styles.label} style={{ marginBottom: 0 }}>
+                Contents
+              </span>
+              <span className={styles.previewMeta}>{previewFile.name}</span>
+            </div>
+            <pre className={styles.previewContent}>{previewFile.content}</pre>
+          </div>
+        )}
+
+        <div className={styles.row} style={{ marginBottom: 0 }}>
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            disabled={importing || selectedFiles.length === 0}
+            onClick={() => void handleImportFiles()}
+          >
+            {importing ? 'Importing…' : 'Import Files'}
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            disabled={selectedFiles.length === 0}
+            onClick={() => {
+              setSelectedFiles([]);
+              setPreviewFileId(null);
+              setSummary(null);
+            }}
+          >
+            Clear Files
+          </button>
+        </div>
+      </div>
+
+      {/* Block 2: Paste Contents */}
+      <div className={styles.card}>
+        <label className={styles.label} htmlFor="import-paste-raw">
+          Paste Contents
         </label>
         <textarea
-          id="import-raw"
+          id="import-paste-raw"
           className={styles.textarea}
-          value={raw}
-          onChange={(e) => setRaw(e.target.value)}
+          value={pastedRaw}
+          onChange={(e) => setPastedRaw(e.target.value)}
           placeholder={
             mode === 'text'
               ? '---\ntitle: Example\nlanguage: de\n---\n\nEr {{ging|1}}.\n\n---annotations---\n1:\n  lemma: gehen\n  here: Simple past\n  explanation: to go'
@@ -132,19 +376,17 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
           <button
             type="button"
             className={styles.primaryBtn}
-            disabled={importing || !raw.trim()}
-            onClick={() => void handleImport()}
+            disabled={importing || !pastedRaw.trim()}
+            onClick={() => void handleImportPasted()}
           >
-            {importing ? 'Importing…' : 'Import'}
+            {importing ? 'Importing…' : 'Import Pasted'}
           </button>
           <button
             type="button"
             className={styles.secondaryBtn}
             onClick={() => {
-              setRaw('');
-              setSourceLabel('');
-              setTextOutcome(null);
-              setDictOutcome(null);
+              setPastedRaw('');
+              setSummary(null);
             }}
           >
             Clear
@@ -152,64 +394,63 @@ export function ImportView({ onOpenText, onOpenConflicts }: ImportViewProps) {
         </div>
       </div>
 
-      {activeOutcome && (
-        <div
-          className={`${styles.summary} ${
-            activeOutcome.ok ? styles.summaryOk : styles.summaryErr
-          }`}
-        >
-          <strong>{activeOutcome.ok ? 'Import completed' : 'Import failed'}</strong>
+      {summary && (
+        <div className={`${styles.summary} ${summary.ok ? styles.summaryOk : styles.summaryErr}`}>
+          <strong>{summary.ok ? 'Import Completed' : 'Import Failed'}</strong>
 
-          {activeOutcome.ok && (
-            <ul className={styles.summaryList}>
-              {textOutcome?.document && (
-                <li>
-                  Added text: <strong>{textOutcome.document.title}</strong> (
-                  {textOutcome.document.language})
-                </li>
-              )}
-              {dictOutcome?.language && (
-                <li>
-                  Target language: <strong>{dictOutcome.language}</strong>
-                </li>
-              )}
-              <li>New Personal Dictionary entries added: {activeOutcome.addedEntries}</li>
-              <li>Existing entries with Details filled: {activeOutcome.detailsFilled}</li>
-              <li>Unchanged existing entries: {activeOutcome.unchangedEntries}</li>
-              <li>Local-only conflicts flagged: {activeOutcome.conflictsFlagged}</li>
-            </ul>
-          )}
+          <ul className={styles.summaryList}>
+            <li>
+              Processed: {summary.succeededCount} succeeded, {summary.failedCount} failed (
+              {summary.fileCount} total)
+            </li>
+            <li>New Personal Dictionary entries added: {summary.addedEntries}</li>
+            <li>Existing entries with Details filled: {summary.detailsFilled}</li>
+            <li>Unchanged existing entries: {summary.unchangedEntries}</li>
+            <li>Local-only conflicts flagged: {summary.conflictsFlagged}</li>
+          </ul>
 
-          {activeOutcome.ok && (
+          {(summary.addedTexts.length > 0 || summary.conflictsFlagged > 0) && (
             <div className={styles.row} style={{ marginTop: '0.75rem', marginBottom: 0 }}>
-              {textOutcome?.document && (
+              {summary.addedTexts.map((doc) => (
                 <button
+                  key={doc.id}
                   type="button"
                   className={styles.primaryBtn}
-                  onClick={() => onOpenText(textOutcome.document!.id)}
+                  onClick={() => onOpenText(doc.id)}
                 >
-                  Open text
+                  {summary.addedTexts.length === 1 ? 'Open Text' : `Open: ${doc.title}`}
                 </button>
-              )}
-              {activeOutcome.conflictsFlagged > 0 && (
+              ))}
+              {summary.conflictsFlagged > 0 && (
                 <button type="button" className={styles.secondaryBtn} onClick={onOpenConflicts}>
-                  Review local conflicts
+                  Review Local Conflicts
                 </button>
               )}
             </div>
           )}
 
-          {activeOutcome.issues.length > 0 && (
-            <div className={styles.issues}>
-              {activeOutcome.issues.map((issue, idx) => (
-                <div
-                  key={idx}
-                  className={issue.severity === 'error' ? styles.issueError : styles.issueWarning}
-                >
-                  [{issue.severity.toUpperCase()}] {issue.line ? `Line ${issue.line}: ` : ''}
-                  {issue.message}
-                </div>
-              ))}
+          {summary.outcomes.some((o) => !o.ok || o.issues.length > 0) && (
+            <div className={styles.fileResults}>
+              {summary.outcomes
+                .filter((o) => !o.ok || o.issues.length > 0)
+                .map((out, idx) => (
+                  <div key={`${out.sourceLabel}-${idx}`} className={styles.fileResultItem}>
+                    <strong>{out.sourceLabel}</strong>: {out.ok ? 'Imported with warnings' : 'Failed'}
+                    <div className={styles.issues}>
+                      {out.issues.map((issue, iIdx) => (
+                        <div
+                          key={iIdx}
+                          className={
+                            issue.severity === 'error' ? styles.issueError : styles.issueWarning
+                          }
+                        >
+                          [{issue.severity.toUpperCase()}] {issue.line ? `Line ${issue.line}: ` : ''}
+                          {issue.message}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
             </div>
           )}
         </div>

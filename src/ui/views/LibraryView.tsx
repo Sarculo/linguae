@@ -85,7 +85,7 @@ export function LibraryView({ onOpenText, onGoImport }: LibraryViewProps) {
             className={styles.primaryBtn}
             onClick={() => setShowCreate((prev) => !prev)}
           >
-            {showCreate ? 'Close' : 'New text'}
+            {showCreate ? 'Close' : 'New Text'}
           </button>
         </div>
       </div>
@@ -109,7 +109,7 @@ export function LibraryView({ onOpenText, onGoImport }: LibraryViewProps) {
             </div>
             <div>
               <label className={styles.fieldLabel} htmlFor="new-text-lang">
-                Language code
+                Language Code
               </label>
               <input
                 id="new-text-lang"
@@ -124,7 +124,7 @@ export function LibraryView({ onOpenText, onGoImport }: LibraryViewProps) {
           </div>
 
           <label className={styles.fieldLabel} htmlFor="new-text-tags">
-            Tags (optional, comma-separated)
+            Tags (Optional, Comma-Separated)
           </label>
           <input
             id="new-text-tags"
@@ -149,7 +149,7 @@ export function LibraryView({ onOpenText, onGoImport }: LibraryViewProps) {
 
           <div className={styles.headerActions}>
             <button type="submit" className={styles.primaryBtn}>
-              Create &amp; read
+              Create &amp; Read
             </button>
             <button
               type="button"
@@ -178,7 +178,7 @@ export function LibraryView({ onOpenText, onGoImport }: LibraryViewProps) {
             onChange={(e) => setLangFilter(e.target.value)}
             aria-label="Filter by language"
           >
-            <option value="all">All languages</option>
+            <option value="all">All Languages</option>
             {languages.map((lang) => (
               <option key={lang} value={lang}>
                 {lang}
@@ -196,7 +196,7 @@ export function LibraryView({ onOpenText, onGoImport }: LibraryViewProps) {
           </p>
           <div className={styles.emptyActions}>
             <button type="button" className={styles.primaryBtn} onClick={() => void handleSample()}>
-              Load sample German text
+              Load Sample German Text
             </button>
             <button type="button" className={styles.secondaryBtn} onClick={onGoImport}>
               Import .linguae.md
@@ -206,7 +206,7 @@ export function LibraryView({ onOpenText, onGoImport }: LibraryViewProps) {
               className={styles.secondaryBtn}
               onClick={() => setShowCreate(true)}
             >
-              New text
+              New Text
             </button>
           </div>
         </div>
