@@ -1,9 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { DictionaryFile, LanguageCode, LocalConflict, TextDocument } from '../../core/models';
+import type { DictionaryFile, LanguageCode, LocalConflict, NoteItem, TextDocument } from '../../core/models';
 import {
   DEFAULT_APP_SETTINGS,
   type AppSettings,
   type DictionarySyncRecord,
+  type NoteSyncRecord,
   type PlatformStorage,
   type PutOptions,
   type StarDictCachePack,
@@ -109,6 +110,22 @@ export class TauriStorage implements PlatformStorage {
     });
   }
 
+  listNotes(includeDeleted = false): Promise<NoteItem[]> {
+    return invoke('linguae_storage_list_notes', { includeDeleted });
+  }
+
+  getNote(id: string): Promise<NoteItem | null> {
+    return invoke('linguae_storage_get_note', { id });
+  }
+
+  putNote(note: NoteItem, options?: PutOptions): Promise<void> {
+    return invoke('linguae_storage_put_note', { note, markDirty: options?.markDirty !== false });
+  }
+
+  deleteNote(id: string, now?: string): Promise<void> {
+    return invoke('linguae_storage_delete_note', { id, now: now ?? new Date().toISOString() });
+  }
+
   listConflicts(): Promise<LocalConflict[]> {
     return invoke('linguae_storage_list_conflicts');
   }
@@ -143,6 +160,18 @@ export class TauriStorage implements PlatformStorage {
 
   putDictSyncRecord(record: DictionarySyncRecord): Promise<void> {
     return invoke('linguae_storage_put_dict_sync', { record });
+  }
+
+  getNoteSyncRecord(id: string): Promise<NoteSyncRecord | null> {
+    return invoke('linguae_storage_get_note_sync', { id });
+  }
+
+  listNoteSyncRecords(): Promise<NoteSyncRecord[]> {
+    return invoke('linguae_storage_list_note_sync');
+  }
+
+  putNoteSyncRecord(record: NoteSyncRecord): Promise<void> {
+    return invoke('linguae_storage_put_note_sync', { record });
   }
 
   async listStarDictPacks(): Promise<StarDictCachePack[]> {

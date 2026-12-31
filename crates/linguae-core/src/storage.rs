@@ -1,6 +1,6 @@
 use crate::models::{
-    now_iso_utc, AppSettings, DictionaryFile, DictionarySyncRecord, LocalConflict,
-    StarDictCachePackMeta, StarDictCachePackWire, TextDocument, TextSyncRecord,
+    now_iso_utc, AppSettings, DictionaryFile, DictionarySyncRecord, LocalConflict, NoteItem,
+    NoteSyncRecord, StarDictCachePackMeta, StarDictCachePackWire, TextDocument, TextSyncRecord,
 };
 use crate::normalize::normalize_language_code;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
@@ -31,6 +31,8 @@ struct SyncMetaStore {
     texts: std::collections::BTreeMap<String, TextSyncRecord>,
     #[serde(default)]
     dictionaries: std::collections::BTreeMap<String, DictionarySyncRecord>,
+    #[serde(default)]
+    notes: std::collections::BTreeMap<String, NoteSyncRecord>,
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -71,6 +73,10 @@ impl LocalFileStorage {
         self.root.join("dictionaries")
     }
 
+    fn notes_dir(&self) -> PathBuf {
+        self.root.join("notes")
+    }
+
     fn local_dir(&self) -> PathBuf {
         self.root.join("local")
     }
@@ -83,6 +89,7 @@ impl LocalFileStorage {
         for dir in [
             self.texts_dir(),
             self.dicts_dir(),
+            self.notes_dir(),
             self.local_dir(),
             self.stardict_dir(),
         ] {
@@ -235,6 +242,62 @@ impl LocalFileStorage {
         Ok(())
     }
 
+    // --- Notes ---
+    pub fn list_notes(&self, include_deleted: bool) -> Result<Vec<NoteItem>, String> {
+        let mut notes = Vec::new();
+        for entry in fs::read_dir(self.notes_dir()).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.extension().and_then(|s| s.to_str()) == Some("json") {
+                if let Some(note) = self.read_json_opt::<NoteItem>(&path)? {
+                    if include_deleted || note.deleted_at.is_none() {
+                        notes.push(note);
+                    }
+                }
+            }
+        }
+        notes.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        Ok(notes)
+    }
+
+    pub fn get_note(&self, id: &str) -> Result<Option<NoteItem>, String> {
+        let path = self
+            .notes_dir()
+            .join(format!("{}.json", Self::safe_file_stem(id)));
+        self.read_json_opt(&path)
+    }
+
+    pub fn put_note(&self, note: &NoteItem, mark_dirty: bool) -> Result<(), String> {
+        let path = self
+            .notes_dir()
+            .join(format!("{}.json", Self::safe_file_stem(&note.id)));
+        self.write_json(&path, note, false)?;
+        if mark_dirty {
+            let mut meta = self.load_sync_meta()?;
+            let prev = meta.notes.get(&note.id).cloned();
+            meta.notes.insert(
+                note.id.clone(),
+                NoteSyncRecord {
+                    id: note.id.clone(),
+                    etag: prev.as_ref().and_then(|r| r.etag.clone()),
+                    dirty: true,
+                    last_synced_at: prev.and_then(|r| r.last_synced_at),
+                },
+            );
+            self.save_sync_meta(&meta)?;
+        }
+        Ok(())
+    }
+
+    pub fn delete_note(&self, id: &str, now_override: Option<&str>) -> Result<(), String> {
+        let Some(mut note) = self.get_note(id)? else {
+            return Ok(());
+        };
+        let now = now_override.map(|s| s.to_string()).unwrap_or_else(now_iso_utc);
+        note.updated_at = now.clone();
+        note.deleted_at = Some(now);
+        self.put_note(&note, true)
+    }
+
     // --- Strictly Local-Only Conflicts ---
     fn conflicts_path(&self) -> PathBuf {
         self.local_dir().join("conflicts.json")
@@ -302,6 +365,20 @@ impl LocalFileStorage {
         let mut normalized = record.clone();
         normalized.language = lang.clone();
         meta.dictionaries.insert(lang, normalized);
+        self.save_sync_meta(&meta)
+    }
+
+    pub fn get_note_sync_record(&self, id: &str) -> Result<Option<NoteSyncRecord>, String> {
+        Ok(self.load_sync_meta()?.notes.get(id).cloned())
+    }
+
+    pub fn list_note_sync_records(&self) -> Result<Vec<NoteSyncRecord>, String> {
+        Ok(self.load_sync_meta()?.notes.into_values().collect())
+    }
+
+    pub fn put_note_sync_record(&self, record: &NoteSyncRecord) -> Result<(), String> {
+        let mut meta = self.load_sync_meta()?;
+        meta.notes.insert(record.id.clone(), record.clone());
         self.save_sync_meta(&meta)
     }
 

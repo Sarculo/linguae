@@ -5,6 +5,15 @@ pub type LanguageCode = String;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct TextNoteCitation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note_id: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct TextDocument {
     pub schema_version: u32,
     pub id: String,
@@ -16,6 +25,21 @@ pub struct TextDocument {
     pub source: Option<String>,
     pub body_markup: String,
     pub annotations: BTreeMap<String, TextAnnotation>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub note_citations: BTreeMap<String, TextNoteCitation>,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteItem {
+    pub schema_version: u32,
+    pub id: String,
+    pub header: String,
+    pub content: String,
     pub created_at: String,
     pub updated_at: String,
     #[serde(default)]
@@ -144,6 +168,17 @@ pub struct TextSyncRecord {
 #[serde(rename_all = "camelCase")]
 pub struct DictionarySyncRecord {
     pub language: LanguageCode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub etag: Option<String>,
+    pub dirty: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_synced_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteSyncRecord {
+    pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub etag: Option<String>,
     pub dirty: bool,

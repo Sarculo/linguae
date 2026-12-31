@@ -15,7 +15,14 @@ export interface SpanToken {
   rawEnd: number;
 }
 
-export type MarkupToken = TextToken | SpanToken;
+export interface NoteCitationToken {
+  type: 'noteCitation';
+  citationId: string;
+  rawStart: number;
+  rawEnd: number;
+}
+
+export type MarkupToken = TextToken | SpanToken | NoteCitationToken;
 
 export interface SpanOccurrence {
   tokenIndex: number;
@@ -28,6 +35,7 @@ export interface ParseMarkupResult {
   tokens: MarkupToken[];
   plainText: string;
   referencedIds: string[];
+  referencedNoteCitationIds: string[];
   spanGroups: Record<string, SpanOccurrence[]>;
   errors: ValidationIssue[];
 }
@@ -67,6 +75,8 @@ export function parseBodyMarkup(bodyMarkup: string): ParseMarkupResult {
   const tokens: MarkupToken[] = [];
   const referencedIds: string[] = [];
   const referencedSet = new Set<string>();
+  const referencedNoteCitationIds: string[] = [];
+  const referencedNoteSet = new Set<string>();
   const spanGroups: Record<string, SpanOccurrence[]> = {};
   const errors: ValidationIssue[] = [];
   let plainText = '';
@@ -80,6 +90,66 @@ export function parseBodyMarkup(bodyMarkup: string): ParseMarkupResult {
       appendTextToken(tokens, '{{', i, i + 3);
       plainText += '{{';
       i += 3;
+      continue;
+    }
+
+    // Escaped literal `[^`
+    if (bodyMarkup.startsWith('\\[^', i)) {
+      appendTextToken(tokens, '[^', i, i + 3);
+      plainText += '[^';
+      i += 3;
+      continue;
+    }
+
+    // Note citation marker `[^id]`
+    if (bodyMarkup.startsWith('[^', i)) {
+      const markerStart = i;
+      const closeIndex = bodyMarkup.indexOf(']', i + 2);
+      if (closeIndex === -1) {
+        const pos = getLineAndColumn(bodyMarkup, markerStart);
+        errors.push({
+          severity: 'error',
+          code: 'UNCLOSED_NOTE_CITATION',
+          message: 'Unclosed [^ note citation marker; expected closing ].',
+          line: pos.line,
+          column: pos.column,
+        });
+        const rest = bodyMarkup.slice(markerStart);
+        appendTextToken(tokens, rest, markerStart, len);
+        plainText += rest;
+        break;
+      }
+
+      const citationId = bodyMarkup.slice(markerStart + 2, closeIndex).trim();
+      const markerEnd = closeIndex + 1;
+      if (!VALID_ANNOTATION_ID.test(citationId)) {
+        const pos = getLineAndColumn(bodyMarkup, markerStart);
+        errors.push({
+          severity: 'error',
+          code: 'INVALID_NOTE_CITATION_ID',
+          message: `Invalid note citation ID "${citationId}". Use only ASCII letters, digits, "_", or "-".`,
+          line: pos.line,
+          column: pos.column,
+          annotationId: citationId || undefined,
+        });
+        const rawMarker = bodyMarkup.slice(markerStart, markerEnd);
+        appendTextToken(tokens, rawMarker, markerStart, markerEnd);
+        plainText += rawMarker;
+        i = markerEnd;
+        continue;
+      }
+
+      tokens.push({
+        type: 'noteCitation',
+        citationId,
+        rawStart: markerStart,
+        rawEnd: markerEnd,
+      });
+      if (!referencedNoteSet.has(citationId)) {
+        referencedNoteSet.add(citationId);
+        referencedNoteCitationIds.push(citationId);
+      }
+      i = markerEnd;
       continue;
     }
 
@@ -222,15 +292,16 @@ export function parseBodyMarkup(bodyMarkup: string): ParseMarkupResult {
       continue;
     }
 
-    // Consume plain text until next `{{` or `\{{`
+    // Consume plain text until next `{{`, `\{{`, `[^`, or `\[^`
     const nextEscaped = bodyMarkup.indexOf('\\{{', i);
     const nextMarker = bodyMarkup.indexOf('{{', i);
+    const nextEscapedNote = bodyMarkup.indexOf('\\[^', i);
+    const nextNote = bodyMarkup.indexOf('[^', i);
     let nextSpecial = len;
-    if (nextEscaped !== -1 && nextEscaped < nextSpecial) {
-      nextSpecial = nextEscaped;
-    }
-    if (nextMarker !== -1 && nextMarker < nextSpecial) {
-      nextSpecial = nextMarker;
+    for (const candidate of [nextEscaped, nextMarker, nextEscapedNote, nextNote]) {
+      if (candidate !== -1 && candidate < nextSpecial) {
+        nextSpecial = candidate;
+      }
     }
 
     const chunk = bodyMarkup.slice(i, nextSpecial);
@@ -239,5 +310,5 @@ export function parseBodyMarkup(bodyMarkup: string): ParseMarkupResult {
     i = nextSpecial;
   }
 
-  return { tokens, plainText, referencedIds, spanGroups, errors };
+  return { tokens, plainText, referencedIds, referencedNoteCitationIds, spanGroups, errors };
 }

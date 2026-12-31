@@ -1,6 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { parseBodyMarkup, segmentPlainText, type TextDocument } from '../../core';
-import { FloatingPopover, type PopoverTarget } from '../components/FloatingPopover';
+import {
+  FloatingPopover,
+  type PopoverAnchorRect,
+  type PopoverTarget,
+} from '../components/FloatingPopover';
+import { NoteCitationPopover } from '../components/NoteCitationPopover';
 import { useApp } from '../state/AppContext';
 import styles from './ReaderView.module.css';
 
@@ -15,7 +20,12 @@ interface PendingPhraseSelection {
   surface: string;
   plainStart: number;
   plainEnd: number;
-  anchor: { top: number; left: number; bottom: number; right: number };
+  anchor: PopoverAnchorRect;
+}
+
+interface NotePopoverTarget {
+  citationId: string;
+  anchor: PopoverAnchorRect;
 }
 
 export function ReaderView({
@@ -24,11 +34,26 @@ export function ReaderView({
   onEditText,
   onJumpToConflicts,
 }: ReaderViewProps) {
-  const { settings } = useApp();
+  const { settings, notes, insertNoteCitation } = useApp();
   // Highlight toggle strictly OFF unless user enables it (DEC-009)
   const [showHighlights, setShowHighlights] = useState(settings.showHighlightsByDefault);
   const [popoverTarget, setPopoverTarget] = useState<PopoverTarget | null>(null);
+  const [notePopoverTarget, setNotePopoverTarget] = useState<NotePopoverTarget | null>(null);
+  const [noteInsertMode, setNoteInsertMode] = useState(false);
   const [phraseSelection, setPhraseSelection] = useState<PendingPhraseSelection | null>(null);
+
+  useEffect(() => {
+    if (!noteInsertMode) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNoteInsertMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [noteInsertMode]);
 
   const parsed = useMemo(() => parseBodyMarkup(doc.bodyMarkup), [doc.bodyMarkup]);
 
@@ -37,14 +62,44 @@ export function ReaderView({
     let cursor = 0;
     for (const token of parsed.tokens) {
       offsets.push(cursor);
-      cursor += token.type === 'text' ? token.value.length : token.surface.length;
+      if (token.type === 'text') {
+        cursor += token.value.length;
+      } else if (token.type === 'span') {
+        cursor += token.surface.length;
+      }
+      // noteCitation contributes 0 plain-text chars
     }
     return offsets;
   }, [parsed.tokens]);
 
-  const openAnnotated = useCallback(
-    (annotationId: string, surface: string, el: HTMLElement) => {
+  const placeNoteAfter = useCallback(
+    async (plainEnd: number, el: HTMLElement) => {
+      const rect = el.getBoundingClientRect();
+      const anchor: PopoverAnchorRect = {
+        top: rect.top,
+        left: rect.right,
+        bottom: rect.bottom,
+        right: rect.right,
+      };
+      const res = await insertNoteCitation(doc.id, plainEnd);
+      setNoteInsertMode(false);
+      setPopoverTarget(null);
       setPhraseSelection(null);
+      if (res.ok && res.citationId) {
+        setNotePopoverTarget({ citationId: res.citationId, anchor });
+      }
+    },
+    [doc.id, insertNoteCitation],
+  );
+
+  const openAnnotated = useCallback(
+    (annotationId: string, surface: string, plainEnd: number, el: HTMLElement) => {
+      if (noteInsertMode) {
+        void placeNoteAfter(plainEnd, el);
+        return;
+      }
+      setPhraseSelection(null);
+      setNotePopoverTarget(null);
       const rect = el.getBoundingClientRect();
       setPopoverTarget({
         kind: 'annotated',
@@ -53,16 +108,21 @@ export function ReaderView({
         anchor: { top: rect.top, left: rect.left, bottom: rect.bottom, right: rect.right },
       });
     },
-    [],
+    [noteInsertMode, placeNoteAfter],
   );
 
   const openUnannotated = useCallback(
     (surface: string, plainStart: number, plainEnd: number, el: HTMLElement) => {
+      if (noteInsertMode) {
+        void placeNoteAfter(plainEnd, el);
+        return;
+      }
       const sel = window.getSelection();
       if (sel && sel.toString().trim().length > surface.trim().length) {
         return; // Let phrase selection handler offer multi-word annotation
       }
       setPhraseSelection(null);
+      setNotePopoverTarget(null);
       const rect = el.getBoundingClientRect();
       setPopoverTarget({
         kind: 'unannotated',
@@ -72,11 +132,14 @@ export function ReaderView({
         anchor: { top: rect.top, left: rect.left, bottom: rect.bottom, right: rect.right },
       });
     },
-    [],
+    [noteInsertMode, placeNoteAfter],
   );
 
   const handleMouseUpInText = useCallback(
     (tokenBaseOffset: number, rawTokenText: string, containerEl: HTMLElement) => {
+      if (noteInsertMode) {
+        return;
+      }
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
         return;
@@ -114,7 +177,7 @@ export function ReaderView({
         });
       }
     },
-    [],
+    [noteInsertMode],
   );
 
   const activeAnnotationId =
@@ -170,6 +233,7 @@ export function ReaderView({
                 plainEnd: phraseSelection.plainEnd,
                 anchor: phraseSelection.anchor,
               });
+              setNotePopoverTarget(null);
               setPhraseSelection(null);
             }}
           >
@@ -182,12 +246,47 @@ export function ReaderView({
       )}
 
       <div
-        className={styles.readingBody}
+        className={`${styles.readingBody} ${noteInsertMode ? styles.noteInsertCursor : ''}`}
         style={{ fontSize: `${settings.fontSizePx}px` }}
         data-highlights={showHighlights ? 'on' : 'off'}
       >
         {parsed.tokens.map((token, idx) => {
           const baseOffset = tokenOffsets[idx] ?? 0;
+
+          if (token.type === 'noteCitation') {
+            const cit = doc.noteCitations?.[token.citationId];
+            const linked = cit?.noteId
+              ? notes.find((n) => n.id === cit.noteId && !n.deletedAt)
+              : undefined;
+            return (
+              <button
+                key={`n-${token.citationId}-${idx}`}
+                type="button"
+                className={`${styles.noteMarker} ${linked ? '' : styles.noteMarkerUnlinked}`}
+                data-note-citation-id={token.citationId}
+                aria-label={linked ? `Note: ${linked.header}` : 'Unlinked Note Citation'}
+                title={linked ? linked.header : 'Note Citation'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setNoteInsertMode(false);
+                  setPopoverTarget(null);
+                  setPhraseSelection(null);
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setNotePopoverTarget({
+                    citationId: token.citationId,
+                    anchor: {
+                      top: rect.top,
+                      left: rect.left,
+                      bottom: rect.bottom,
+                      right: rect.right,
+                    },
+                  });
+                }}
+              >
+                *
+              </button>
+            );
+          }
 
           if (token.type === 'span') {
             const isActive = activeAnnotationId === token.annotationId;
@@ -207,12 +306,22 @@ export function ReaderView({
                 tabIndex={0}
                 onClick={(e) => {
                   e.stopPropagation();
-                  openAnnotated(token.annotationId, token.surface, e.currentTarget);
+                  openAnnotated(
+                    token.annotationId,
+                    token.surface,
+                    baseOffset + token.surface.length,
+                    e.currentTarget,
+                  );
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    openAnnotated(token.annotationId, token.surface, e.currentTarget);
+                    openAnnotated(
+                      token.annotationId,
+                      token.surface,
+                      baseOffset + token.surface.length,
+                      e.currentTarget,
+                    );
                   }
                 }}
               >
@@ -251,12 +360,40 @@ export function ReaderView({
         })}
       </div>
 
+      <div className={styles.floatingNoteControl}>
+        {noteInsertMode && (
+          <span className={styles.noteInsertHint}>Click a word to place *</span>
+        )}
+        <button
+          type="button"
+          className={`${styles.floatingNoteBtn} ${noteInsertMode ? styles.floatingNoteBtnActive : ''}`}
+          aria-pressed={noteInsertMode}
+          onClick={() => {
+            setNoteInsertMode((prev) => !prev);
+            setPopoverTarget(null);
+            setNotePopoverTarget(null);
+            setPhraseSelection(null);
+          }}
+        >
+          {noteInsertMode ? 'Cancel Note' : '* Note'}
+        </button>
+      </div>
+
       {popoverTarget && (
         <FloatingPopover
           document={doc}
           target={popoverTarget}
           onClose={() => setPopoverTarget(null)}
           onJumpToConflicts={onJumpToConflicts}
+        />
+      )}
+
+      {notePopoverTarget && (
+        <NoteCitationPopover
+          document={doc}
+          citationId={notePopoverTarget.citationId}
+          anchor={notePopoverTarget.anchor}
+          onClose={() => setNotePopoverTarget(null)}
         />
       )}
     </article>

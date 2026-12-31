@@ -119,5 +119,26 @@ mod tests {
         assert_eq!(storage.list_texts(false).unwrap().len(), 1);
         storage.set_webdav_password("pw-secret").unwrap();
         assert_eq!(storage.get_webdav_password().unwrap(), "pw-secret");
+
+        let note = NoteItem {
+            schema_version: 1,
+            id: "note-1".to_string(),
+            header: "Grammar Note".to_string(),
+            content: "Verb-second rule.".to_string(),
+            created_at: "2026-12-31T00:00:00.000Z".to_string(),
+            updated_at: "2026-12-31T00:00:00.000Z".to_string(),
+            deleted_at: None,
+        };
+        storage.put_note(&note, true).unwrap();
+        assert_eq!(storage.list_notes(false).unwrap().len(), 1);
+        assert!(storage.get_note_sync_record("note-1").unwrap().unwrap().dirty);
+
+        let markup = "Er {{ging|1}} gestern.";
+        let with_note = insert_note_citation_at_plain_offset(markup, 7, "n1").unwrap();
+        assert_eq!(with_note, "Er {{ging|1}}[^n1] gestern.");
+        let parsed_note = parse_body_markup(&with_note);
+        assert_eq!(parsed_note.plain_text, "Er ging gestern.");
+        assert_eq!(parsed_note.referenced_note_citation_ids, vec!["n1"]);
+        assert_eq!(remove_note_citation_from_markup(&with_note, "n1"), markup);
     }
 }

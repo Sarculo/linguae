@@ -101,4 +101,31 @@ describe('bodyMarkup parser, serializer, and validator', () => {
       }),
     );
   });
+
+  it('parses, escapes, and validates position-based [^id] note citations with zero plain-text length', () => {
+    const input = 'Er {{ging|1}}[^n1] gestern \\[^literal] los.[^n2]';
+    const result = parseBodyMarkup(input);
+
+    expect(result.errors).toEqual([]);
+    expect(result.plainText).toBe('Er ging gestern [^literal] los.');
+    expect(result.referencedIds).toEqual(['1']);
+    expect(result.referencedNoteCitationIds).toEqual(['n1', 'n2']);
+    expect(serializeBodyMarkup(result.tokens)).toBe(input);
+
+    const issues = validateMarkupAgainstAnnotations(input, ['1'], ['n1', 'n9']);
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        severity: 'error',
+        code: 'MISSING_NOTE_CITATION_DEFINITION',
+        annotationId: 'n2',
+      }),
+    );
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        severity: 'warning',
+        code: 'UNUSED_NOTE_CITATION_DEFINITION',
+        annotationId: 'n9',
+      }),
+    );
+  });
 });

@@ -281,3 +281,59 @@
   border-radius: var(--radius-sm);
   margin-bottom: 0.5rem;
 }
+
+.comboRow {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+
+.comboRow .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.comboToggleBtn {
+  flex-shrink: 0;
+  width: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.comboToggleBtn:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.tabRow {
+  display: flex;
+  gap: 0.35rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.65rem;
+}
+
+.tabBtn,
+.tabBtnActive {
+  padding: 0.35rem 0.65rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.tabBtnActive {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}

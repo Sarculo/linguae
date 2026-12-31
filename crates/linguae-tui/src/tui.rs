@@ -199,6 +199,15 @@ impl App {
                     }
                     cursor += value.len();
                 }
+                MarkupToken::NoteCitation { .. } => {
+                    self.reader_tokens.push(ReadableToken {
+                        surface: "*".to_string(),
+                        annotation_id: None,
+                        plain_start: cursor,
+                        plain_end: cursor,
+                        selectable: false,
+                    });
+                }
             }
         }
         if self.reader_cursor >= self.reader_tokens.len() {

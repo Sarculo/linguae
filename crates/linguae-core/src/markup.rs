@@ -1,4 +1,4 @@
-use crate::models::{TextAnnotation, ValidationIssue, ValidationSeverity};
+use crate::models::{TextAnnotation, TextNoteCitation, ValidationIssue, ValidationSeverity};
 use regex::Regex;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
@@ -12,6 +12,9 @@ pub enum MarkupToken {
         surface: String,
         annotation_id: String,
     },
+    NoteCitation {
+        citation_id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +22,7 @@ pub struct ParseMarkupResult {
     pub tokens: Vec<MarkupToken>,
     pub plain_text: String,
     pub referenced_ids: Vec<String>,
+    pub referenced_note_citation_ids: Vec<String>,
     pub errors: Vec<ValidationIssue>,
 }
 
@@ -75,12 +79,18 @@ pub fn escape_literal_braces(text: &str) -> String {
     text.replace("{{", "\\{{")
 }
 
-/// Single-pass parser for canonical `{{surface|id}}` body markup (DEC-012).
+pub fn escape_literal_text(text: &str) -> String {
+    escape_literal_braces(text).replace("[^", "\\[^")
+}
+
+/// Single-pass parser for canonical `{{surface|id}}` and `[^id]` body markup (DEC-012, DEC-027).
 pub fn parse_body_markup(body_markup: &str) -> ParseMarkupResult {
     let mut tokens: Vec<MarkupToken> = Vec::new();
     let mut plain_text = String::new();
     let mut referenced_ids: Vec<String> = Vec::new();
     let mut referenced_set: HashSet<String> = HashSet::new();
+    let mut referenced_note_citation_ids: Vec<String> = Vec::new();
+    let mut referenced_note_set: HashSet<String> = HashSet::new();
     let mut errors: Vec<ValidationIssue> = Vec::new();
 
     let mut i = 0usize;
@@ -93,6 +103,64 @@ pub fn parse_body_markup(body_markup: &str) -> ParseMarkupResult {
             push_text(&mut tokens, "{{");
             plain_text.push_str("{{");
             i += 3;
+            continue;
+        }
+
+        if rest.starts_with("\\[^") {
+            push_text(&mut tokens, "[^");
+            plain_text.push_str("[^");
+            i += 3;
+            continue;
+        }
+
+        if rest.starts_with("[^") {
+            let marker_start = i;
+            let Some(rel_close) = rest[2..].find(']') else {
+                let (line, col) = line_col(body_markup, marker_start);
+                errors.push(ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: "UNCLOSED_NOTE_CITATION".to_string(),
+                    message: "Unclosed [^ note citation marker; expected closing ].".to_string(),
+                    line: Some(line),
+                    column: Some(col),
+                    annotation_id: None,
+                    headword: None,
+                });
+                push_text(&mut tokens, rest);
+                plain_text.push_str(rest);
+                break;
+            };
+            let close_idx = marker_start + 2 + rel_close;
+            let citation_id = body_markup[marker_start + 2..close_idx].trim().to_string();
+            let marker_end = close_idx + 1;
+            if !id_regex().is_match(&citation_id) {
+                let (line, col) = line_col(body_markup, marker_start);
+                errors.push(ValidationIssue {
+                    severity: ValidationSeverity::Error,
+                    code: "INVALID_NOTE_CITATION_ID".to_string(),
+                    message: format!("Invalid note citation ID \"{citation_id}\"."),
+                    line: Some(line),
+                    column: Some(col),
+                    annotation_id: if citation_id.is_empty() {
+                        None
+                    } else {
+                        Some(citation_id)
+                    },
+                    headword: None,
+                });
+                let raw_marker = &body_markup[marker_start..marker_end];
+                push_text(&mut tokens, raw_marker);
+                plain_text.push_str(raw_marker);
+                i = marker_end;
+                continue;
+            }
+            tokens.push(MarkupToken::NoteCitation {
+                citation_id: citation_id.clone(),
+            });
+            if referenced_note_set.insert(citation_id.clone()) {
+                referenced_note_citation_ids.push(citation_id);
+            }
+            i = marker_end;
             continue;
         }
 
@@ -231,14 +299,11 @@ pub fn parse_body_markup(body_markup: &str) -> ParseMarkupResult {
             continue;
         }
 
-        let next_esc = rest.find("\\{{");
-        let next_open = rest.find("{{");
-        let next_rel = match (next_esc, next_open) {
-            (Some(a), Some(b)) => a.min(b),
-            (Some(a), None) => a,
-            (None, Some(b)) => b,
-            (None, None) => rest.len(),
-        };
+        let next_rel = ["\\{{", "{{", "\\[^", "[^"]
+            .into_iter()
+            .filter_map(|pat| rest.find(pat))
+            .min()
+            .unwrap_or(rest.len());
         let chunk = &rest[..next_rel];
         push_text(&mut tokens, chunk);
         plain_text.push_str(chunk);
@@ -249,6 +314,7 @@ pub fn parse_body_markup(body_markup: &str) -> ParseMarkupResult {
         tokens,
         plain_text,
         referenced_ids,
+        referenced_note_citation_ids,
         errors,
     }
 }
@@ -257,7 +323,7 @@ pub fn serialize_body_markup(tokens: &[MarkupToken]) -> String {
     let mut out = String::new();
     for token in tokens {
         match token {
-            MarkupToken::Text { value } => out.push_str(&escape_literal_braces(value)),
+            MarkupToken::Text { value } => out.push_str(&escape_literal_text(value)),
             MarkupToken::Span {
                 surface,
                 annotation_id,
@@ -267,6 +333,11 @@ pub fn serialize_body_markup(tokens: &[MarkupToken]) -> String {
                 out.push('|');
                 out.push_str(annotation_id);
                 out.push_str("}}");
+            }
+            MarkupToken::NoteCitation { citation_id } => {
+                out.push_str("[^");
+                out.push_str(citation_id);
+                out.push(']');
             }
         }
     }
@@ -326,6 +397,15 @@ pub fn next_annotation_id(annotations: &BTreeMap<String, TextAnnotation>) -> Str
     (max_id + 1).to_string()
 }
 
+pub fn next_note_citation_id(note_citations: &BTreeMap<String, TextNoteCitation>) -> String {
+    let max_id = note_citations
+        .keys()
+        .filter_map(|k| k.strip_prefix('n')?.parse::<u64>().ok())
+        .max()
+        .unwrap_or(0);
+    format!("n{}", max_id + 1)
+}
+
 pub fn wrap_plain_text_range_in_markup(
     body_markup: &str,
     plain_start: usize,
@@ -348,9 +428,14 @@ pub fn wrap_plain_text_range_in_markup(
     let mut wrapped = false;
 
     for token in parsed.tokens {
+        if matches!(token, MarkupToken::NoteCitation { .. }) {
+            next_tokens.push(token);
+            continue;
+        }
         let token_text = match &token {
             MarkupToken::Text { value } => value.as_str(),
             MarkupToken::Span { surface, .. } => surface.as_str(),
+            MarkupToken::NoteCitation { .. } => "",
         };
         let token_start = cursor;
         let token_end = cursor + token_text.len();
@@ -359,6 +444,9 @@ pub fn wrap_plain_text_range_in_markup(
             match token {
                 MarkupToken::Span { .. } => {
                     return Err("Selection overlaps an existing annotation.".to_string());
+                }
+                MarkupToken::NoteCitation { .. } => {
+                    next_tokens.push(token);
                 }
                 MarkupToken::Text { value } => {
                     if plain_start < token_start || plain_end > token_end {
@@ -401,6 +489,96 @@ pub fn wrap_plain_text_range_in_markup(
     Ok(serialize_body_markup(&next_tokens))
 }
 
+pub fn insert_note_citation_at_plain_offset(
+    body_markup: &str,
+    plain_offset: usize,
+    citation_id: &str,
+) -> Result<String, String> {
+    if !id_regex().is_match(citation_id) {
+        return Err(format!("Invalid note citation ID \"{citation_id}\"."));
+    }
+    let parsed = parse_body_markup(body_markup);
+    if let Some(first) = parsed.errors.first() {
+        return Err(first.message.clone());
+    }
+    if plain_offset > parsed.plain_text.len() {
+        return Err("Citation position exceeds text length.".to_string());
+    }
+
+    let mut next_tokens: Vec<MarkupToken> = Vec::new();
+    let citation = MarkupToken::NoteCitation {
+        citation_id: citation_id.to_string(),
+    };
+    let mut cursor = 0usize;
+    let mut inserted = false;
+    let mut idx = 0usize;
+
+    while idx < parsed.tokens.len() {
+        let token = parsed.tokens[idx].clone();
+        if matches!(token, MarkupToken::NoteCitation { .. }) {
+            next_tokens.push(token);
+            idx += 1;
+            continue;
+        }
+        let token_text = match &token {
+            MarkupToken::Text { value } => value.as_str(),
+            MarkupToken::Span { surface, .. } => surface.as_str(),
+            MarkupToken::NoteCitation { .. } => "",
+        };
+        let token_start = cursor;
+        let token_end = cursor + token_text.len();
+
+        if !inserted && plain_offset == token_start {
+            next_tokens.push(citation.clone());
+            inserted = true;
+        }
+
+        if !inserted && plain_offset > token_start && plain_offset < token_end {
+            if let MarkupToken::Text { value } = token {
+                let rel = plain_offset - token_start;
+                let before = &value[..rel];
+                let after = &value[rel..];
+                if !before.is_empty() {
+                    next_tokens.push(MarkupToken::Text {
+                        value: before.to_string(),
+                    });
+                }
+                next_tokens.push(citation.clone());
+                if !after.is_empty() {
+                    next_tokens.push(MarkupToken::Text {
+                        value: after.to_string(),
+                    });
+                }
+                inserted = true;
+                cursor = token_end;
+                idx += 1;
+                continue;
+            }
+        }
+
+        next_tokens.push(token);
+        cursor = token_end;
+        idx += 1;
+
+        if !inserted && plain_offset == token_end {
+            while idx < parsed.tokens.len()
+                && matches!(parsed.tokens[idx], MarkupToken::NoteCitation { .. })
+            {
+                next_tokens.push(parsed.tokens[idx].clone());
+                idx += 1;
+            }
+            next_tokens.push(citation.clone());
+            inserted = true;
+        }
+    }
+
+    if !inserted {
+        next_tokens.push(citation);
+    }
+
+    Ok(serialize_body_markup(&next_tokens))
+}
+
 pub fn remove_annotation_from_markup(body_markup: &str, annotation_id: &str) -> String {
     let parsed = parse_body_markup(body_markup);
     let mut next_tokens: Vec<MarkupToken> = Vec::new();
@@ -413,6 +591,16 @@ pub fn remove_annotation_from_markup(body_markup: &str, annotation_id: &str) -> 
             other => next_tokens.push(other),
         }
     }
+    serialize_body_markup(&next_tokens)
+}
+
+pub fn remove_note_citation_from_markup(body_markup: &str, citation_id: &str) -> String {
+    let parsed = parse_body_markup(body_markup);
+    let next_tokens: Vec<MarkupToken> = parsed
+        .tokens
+        .into_iter()
+        .filter(|t| !matches!(t, MarkupToken::NoteCitation { citation_id: id } if id == citation_id))
+        .collect();
     serialize_body_markup(&next_tokens)
 }
 

@@ -217,6 +217,21 @@ These are written and synced by **Linguae** itself (humans and AI agents normall
 }
 ```
 
+### `notes/<note-id>.json`
+```json
+{
+  "schemaVersion": 1,
+  "id": "note-uuid",
+  "header": "Verb Position Rule",
+  "content": "In German main clauses, the conjugated verb stands in the second position.",
+  "createdAt": "2026-12-31T10:00:00.000Z",
+  "updatedAt": "2026-12-31T10:00:00.000Z",
+  "deletedAt": null
+}
+```
+
+Position-based footnote citations in `TextDocument.bodyMarkup` use **`[^<id>]`** (e.g., `Er {{ging|1}}[^n1] gestern.`), mapped via `TextDocument.noteCitations["n1"] = { "noteId": "note-uuid", "createdAt": "...", "updatedAt": "..." }`. Escape literal `[^` in plain text as `\[^`.
+
 ## 4. Copy-Pasteable AI Authoring Prompt Template
 
 You can hand this prompt directly to any external AI agent:

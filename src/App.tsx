@@ -4,6 +4,7 @@ import { AppProvider, useApp } from './ui/state/AppContext';
 import { DictionaryView } from './ui/views/DictionaryView';
 import { ImportView } from './ui/views/ImportView';
 import { LibraryView } from './ui/views/LibraryView';
+import { NotesView } from './ui/views/NotesView';
 import { ReaderView } from './ui/views/ReaderView';
 import { SettingsView } from './ui/views/SettingsView';
 import { TextEditorView } from './ui/views/TextEditorView';
@@ -14,6 +15,7 @@ type Route =
   | { view: 'reader'; textId: string }
   | { view: 'edit-text'; textId: string }
   | { view: 'dictionary'; subTab: 'entries' | 'conflicts' }
+  | { view: 'notes' }
   | { view: 'import' }
   | { view: 'settings' };
 
@@ -53,6 +55,13 @@ function AppShell() {
           >
             Personal Dictionary
             {conflicts.length > 0 && <span className={styles.badge}>{conflicts.length}</span>}
+          </button>
+          <button
+            type="button"
+            className={`${styles.navBtn} ${route.view === 'notes' ? styles.navBtnActive : ''}`}
+            onClick={() => setRoute({ view: 'notes' })}
+          >
+            Notes
           </button>
           <button
             type="button"
@@ -118,6 +127,8 @@ function AppShell() {
         )}
 
         {route.view === 'dictionary' && <DictionaryView initialSubTab={route.subTab} />}
+
+        {route.view === 'notes' && <NotesView />}
 
         {route.view === 'import' && (
           <ImportView

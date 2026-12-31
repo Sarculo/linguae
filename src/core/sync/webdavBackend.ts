@@ -1,6 +1,6 @@
 import type { PlatformHttp } from '../../platform/types';
 import { normalizeLanguageCode } from '../dictionary';
-import type { DictionaryFile, LanguageCode, SyncMeta, TextDocument } from '../models';
+import type { DictionaryFile, LanguageCode, NoteItem, SyncMeta, TextDocument } from '../models';
 import type { RemoteEntry, RemoteGetResult, RemotePutResult, SyncBackend } from './types';
 import { parseMultistatusXml } from './webdavXml';
 
@@ -176,6 +176,7 @@ export class WebDavSyncBackend implements SyncBackend {
     await this.mkcol(this.rootPrefix);
     await this.mkcol(`${this.rootPrefix}/texts`);
     await this.mkcol(`${this.rootPrefix}/dictionaries`);
+    await this.mkcol(`${this.rootPrefix}/notes`);
   }
 
   async getMeta(): Promise<RemoteGetResult<SyncMeta> | null> {
@@ -302,6 +303,52 @@ export class WebDavSyncBackend implements SyncBackend {
     }
     if (!res.ok) {
       throw new Error(`Failed to upload dictionary "${lang}" (HTTP ${res.status}).`);
+    }
+    return res.headers.etag ? { etag: res.headers.etag } : {};
+  }
+
+  async listNotes(): Promise<RemoteEntry[]> {
+    const entries = await this.propfind(`${this.rootPrefix}/notes`);
+    return entries.filter((e) => !e.isCollection && e.name.endsWith('.json'));
+  }
+
+  async getNote(id: string): Promise<RemoteGetResult<NoteItem> | null> {
+    const res = await this.http.request({
+      method: 'GET',
+      url: this.buildUrl(`${this.rootPrefix}/notes/${encodeURIComponent(id)}.json`),
+      headers: this.baseHeaders(),
+    });
+    if (res.status === 404) {
+      return null;
+    }
+    if (!res.ok) {
+      throw new Error(`Failed to fetch note "${id}" (HTTP ${res.status}).`);
+    }
+    const data = JSON.parse(await res.text()) as unknown;
+    assertSupportedSchema(data, `notes/${id}.json`);
+    const result: RemoteGetResult<NoteItem> = { data: data as NoteItem };
+    if (res.headers.etag) {
+      result.etag = res.headers.etag;
+    }
+    return result;
+  }
+
+  async putNote(note: NoteItem, ifMatch?: string): Promise<RemotePutResult> {
+    const headers = this.baseHeaders({ 'Content-Type': 'application/json; charset=utf-8' });
+    if (ifMatch) {
+      headers['If-Match'] = ifMatch;
+    }
+    const res = await this.http.request({
+      method: 'PUT',
+      url: this.buildUrl(`${this.rootPrefix}/notes/${encodeURIComponent(note.id)}.json`),
+      headers,
+      body: JSON.stringify(note, null, 2),
+    });
+    if (res.status === 412) {
+      throw new Error(`PRECONDITION_FAILED:note:${note.id}`);
+    }
+    if (!res.ok) {
+      throw new Error(`Failed to upload note "${note.id}" (HTTP ${res.status}).`);
     }
     return res.headers.etag ? { etag: res.headers.etag } : {};
   }

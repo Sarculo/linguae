@@ -140,6 +140,11 @@ export interface DictionaryProvider {
 }
 ```
 
+### `TextNoteCitation` & `NoteItem` (`DEC-027`)
+- `TextDocument.noteCitations?: Record<string, { noteId?: string; createdAt: string; updatedAt: string }>` maps position-based `[^id]` markers inside `bodyMarkup` to standalone `NoteItem` records.
+- `NoteItem` (`<webdav-root>/notes/<id>.json`): `{ schemaVersion: 1, id, header, content, createdAt, updatedAt, deletedAt }`, synced using the same ETag + conflict-copy rules as `TextDocument`.
+- IndexedDB database `linguae_v1` is bumped to `DB_VERSION = 2` to create the `notes` object store cleanly on upgrade.
+
 ### Headword Normalization Rule
 - Trim leading/trailing whitespace and collapse internal whitespace to single spaces.
 - Apply Unicode **NFC** normalization.
@@ -164,6 +169,8 @@ Storing `bodyMarkup` directly in `{{surface|id}}` format instead of `{ start, en
 │   └── <text-id>.json              # One JSON file per TextDocument
 ├── dictionaries/
 │   └── <lang>.json                 # One JSON file per language Personal Dictionary
+├── notes/
+│   └── <note-id>.json              # One JSON file per NoteItem (Header + Content)
 └── stardict/                       # Read-only dictionary source folder (user-managed)
     └── <dict-name>/
         ├── <dict-name>.ifo

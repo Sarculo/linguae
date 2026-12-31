@@ -1,6 +1,7 @@
 use crate::merge::merge_dictionary_files;
 use crate::models::{
-    now_iso_utc, DictionaryFile, DictionarySyncRecord, SyncMeta, TextDocument, TextSyncRecord,
+    now_iso_utc, DictionaryFile, DictionarySyncRecord, NoteItem, NoteSyncRecord, SyncMeta,
+    TextDocument, TextSyncRecord,
 };
 use crate::normalize::normalize_language_code;
 use crate::storage::LocalFileStorage;
@@ -29,6 +30,9 @@ pub struct SyncReport {
     pub dictionaries_pulled: usize,
     pub dictionaries_pushed: usize,
     pub dictionaries_merged: usize,
+    pub notes_pulled: usize,
+    pub notes_pushed: usize,
+    pub note_conflict_copies: usize,
     pub errors: Vec<String>,
     pub synced_at: String,
 }
@@ -297,6 +301,7 @@ impl WebDavClient {
         self.mkcol(&self.root_prefix)?;
         self.mkcol(&format!("{}/texts", self.root_prefix))?;
         self.mkcol(&format!("{}/dictionaries", self.root_prefix))?;
+        self.mkcol(&format!("{}/notes", self.root_prefix))?;
         Ok(())
     }
 
@@ -365,6 +370,14 @@ impl WebDavClient {
     pub fn list_dictionaries(&self) -> Result<Vec<RemoteEntry>, String> {
         Ok(self
             .propfind(&format!("{}/dictionaries", self.root_prefix))?
+            .into_iter()
+            .filter(|e| !e.is_collection && e.name.ends_with(".json"))
+            .collect())
+    }
+
+    pub fn list_notes(&self) -> Result<Vec<RemoteEntry>, String> {
+        Ok(self
+            .propfind(&format!("{}/notes", self.root_prefix))?
             .into_iter()
             .filter(|e| !e.is_collection && e.name.ends_with(".json"))
             .collect())
@@ -678,6 +691,133 @@ pub fn run_sync(storage: &LocalFileStorage, client: &WebDavClient) -> Result<Syn
 
         if let Err(err) = res {
             report.errors.push(format!("Dictionary \"{lang}\": {err}"));
+        }
+    }
+
+    // --- Notes ---
+    let remote_notes: HashMap<String, RemoteEntry> = client
+        .list_notes()?
+        .into_iter()
+        .map(|e| {
+            let id = e.name.trim_end_matches(".json").to_string();
+            (id, e)
+        })
+        .collect();
+    let local_notes: HashMap<String, NoteItem> = storage
+        .list_notes(true)?
+        .into_iter()
+        .map(|n| (n.id.clone(), n))
+        .collect();
+    let mut all_note_ids: HashSet<String> = HashSet::new();
+    all_note_ids.extend(remote_notes.keys().cloned());
+    all_note_ids.extend(local_notes.keys().cloned());
+
+    for id in all_note_ids {
+        let remote_entry = remote_notes.get(&id);
+        let local_note = local_notes.get(&id);
+        let sync_rec = storage.get_note_sync_record(&id)?;
+        let rpath = format!("{}/notes/{id}.json", client.root_prefix);
+
+        let res: Result<(), String> = (|| match (remote_entry, local_note) {
+            (Some(re), None) => {
+                if let Some((note, etag)) =
+                    client.get_json_opt::<NoteItem>(&rpath, &format!("notes/{id}.json"))?
+                {
+                    storage.put_note(&note, false)?;
+                    storage.put_note_sync_record(&NoteSyncRecord {
+                        id: id.clone(),
+                        etag: etag.or_else(|| re.etag.clone()),
+                        dirty: false,
+                        last_synced_at: Some(now.clone()),
+                    })?;
+                    report.notes_pulled += 1;
+                }
+                Ok(())
+            }
+            (None, Some(ln)) => {
+                let etag = client.put_json(&rpath, ln, None)?;
+                storage.put_note_sync_record(&NoteSyncRecord {
+                    id: id.clone(),
+                    etag,
+                    dirty: false,
+                    last_synced_at: Some(now.clone()),
+                })?;
+                report.notes_pushed += 1;
+                Ok(())
+            }
+            (Some(re), Some(ln)) => {
+                let dirty = sync_rec.as_ref().map(|r| r.dirty).unwrap_or(false);
+                let remote_changed = match (&re.etag, sync_rec.as_ref().and_then(|r| r.etag.as_ref()))
+                {
+                    (Some(a), Some(b)) => a != b,
+                    _ => false,
+                };
+                if !dirty && !remote_changed && sync_rec.as_ref().and_then(|r| r.etag.as_ref()).is_some() {
+                    return Ok(());
+                }
+                if dirty && !remote_changed {
+                    match client.put_json(&rpath, ln, sync_rec.as_ref().and_then(|r| r.etag.as_deref())) {
+                        Ok(new_etag) => {
+                            storage.put_note_sync_record(&NoteSyncRecord {
+                                id: id.clone(),
+                                etag: new_etag.or_else(|| re.etag.clone()),
+                                dirty: false,
+                                last_synced_at: Some(now.clone()),
+                            })?;
+                            report.notes_pushed += 1;
+                            return Ok(());
+                        }
+                        Err(err) if err == "PRECONDITION_FAILED" => {}
+                        Err(err) => return Err(err),
+                    }
+                }
+                let Some((remote_note, etag)) =
+                    client.get_json_opt::<NoteItem>(&rpath, &format!("notes/{id}.json"))?
+                else {
+                    return Ok(());
+                };
+                if remote_note == *ln {
+                    storage.put_note_sync_record(&NoteSyncRecord {
+                        id: id.clone(),
+                        etag: etag.or_else(|| re.etag.clone()),
+                        dirty: false,
+                        last_synced_at: Some(now.clone()),
+                    })?;
+                    return Ok(());
+                }
+                let copy_id = Uuid::new_v4().to_string();
+                let mut copy = ln.clone();
+                copy.id = copy_id.clone();
+                copy.header = format!("{} (conflict copy)", ln.header);
+                copy.updated_at = now.clone();
+                copy.deleted_at = None;
+
+                storage.put_note(&remote_note, false)?;
+                storage.put_note_sync_record(&NoteSyncRecord {
+                    id: id.clone(),
+                    etag: etag.or_else(|| re.etag.clone()),
+                    dirty: false,
+                    last_synced_at: Some(now.clone()),
+                })?;
+                let copy_path = format!("{}/notes/{copy_id}.json", client.root_prefix);
+                let copy_etag = client.put_json(&copy_path, &copy, None)?;
+                storage.put_note(&copy, false)?;
+                storage.put_note_sync_record(&NoteSyncRecord {
+                    id: copy_id,
+                    etag: copy_etag,
+                    dirty: false,
+                    last_synced_at: Some(now.clone()),
+                })?;
+                report.notes_pulled += 1;
+                report.note_conflict_copies += 1;
+                report.notes_pushed += 1;
+                Ok(())
+            }
+            (None, None) => Ok(()),
+        })();
+
+        if let Err(err) = res {
+            report.errors.push(format!("Note \"{id}\": {err}"));
         }
     }
 

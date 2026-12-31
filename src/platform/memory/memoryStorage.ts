@@ -1,9 +1,10 @@
 import { normalizeLanguageCode } from '../../core/dictionary';
-import type { DictionaryFile, LanguageCode, LocalConflict, TextDocument } from '../../core/models';
+import type { DictionaryFile, LanguageCode, LocalConflict, NoteItem, TextDocument } from '../../core/models';
 import {
   DEFAULT_APP_SETTINGS,
   type AppSettings,
   type DictionarySyncRecord,
+  type NoteSyncRecord,
   type PlatformStorage,
   type PutOptions,
   type StarDictCachePack,
@@ -20,9 +21,11 @@ function clone<T>(value: T): T {
 export class MemoryStorage implements PlatformStorage {
   private readonly texts = new Map<string, TextDocument>();
   private readonly dictionaries = new Map<LanguageCode, DictionaryFile>();
+  private readonly notes = new Map<string, NoteItem>();
   private conflicts: LocalConflict[] = [];
   private readonly textSync = new Map<string, TextSyncRecord>();
   private readonly dictSync = new Map<LanguageCode, DictionarySyncRecord>();
+  private readonly noteSync = new Map<string, NoteSyncRecord>();
   private readonly starDictPacks = new Map<string, StarDictCachePack>();
   private settings: AppSettings = { ...DEFAULT_APP_SETTINGS };
   private webdavPassword = '';
@@ -92,6 +95,43 @@ export class MemoryStorage implements PlatformStorage {
     }
   }
 
+  async listNotes(includeDeleted = false): Promise<NoteItem[]> {
+    const all = Array.from(this.notes.values()).map(clone);
+    const filtered = includeDeleted ? all : all.filter((note) => !note.deletedAt);
+    return filtered.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async getNote(id: string): Promise<NoteItem | null> {
+    const found = this.notes.get(id);
+    return found ? clone(found) : null;
+  }
+
+  async putNote(note: NoteItem, options?: PutOptions): Promise<void> {
+    this.notes.set(note.id, clone(note));
+    if (options?.markDirty !== false) {
+      const prev = this.noteSync.get(note.id);
+      this.noteSync.set(note.id, {
+        id: note.id,
+        etag: prev?.etag,
+        lastSyncedAt: prev?.lastSyncedAt,
+        dirty: true,
+      });
+    }
+  }
+
+  async deleteNote(id: string, now: string = new Date().toISOString()): Promise<void> {
+    const existing = this.notes.get(id);
+    if (!existing) {
+      return;
+    }
+    const tombstoned: NoteItem = {
+      ...existing,
+      updatedAt: now,
+      deletedAt: now,
+    };
+    await this.putNote(tombstoned, { markDirty: true });
+  }
+
   async listConflicts(): Promise<LocalConflict[]> {
     return this.conflicts.map(clone);
   }
@@ -132,6 +172,19 @@ export class MemoryStorage implements PlatformStorage {
   async putDictSyncRecord(record: DictionarySyncRecord): Promise<void> {
     const key = normalizeLanguageCode(record.language);
     this.dictSync.set(key, { ...clone(record), language: key });
+  }
+
+  async getNoteSyncRecord(id: string): Promise<NoteSyncRecord | null> {
+    const rec = this.noteSync.get(id);
+    return rec ? clone(rec) : null;
+  }
+
+  async listNoteSyncRecords(): Promise<NoteSyncRecord[]> {
+    return Array.from(this.noteSync.values()).map(clone);
+  }
+
+  async putNoteSyncRecord(record: NoteSyncRecord): Promise<void> {
+    this.noteSync.set(record.id, clone(record));
   }
 
   async listStarDictPacks(): Promise<StarDictCachePack[]> {

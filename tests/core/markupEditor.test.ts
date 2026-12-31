@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  insertNoteCitationAtPlainOffset,
   nextAnnotationId,
+  nextNoteCitationId,
   removeAnnotationFromMarkup,
+  removeNoteCitationFromMarkup,
   wrapPlainTextRangeInMarkup,
 } from '../../src/core';
 
@@ -56,5 +59,29 @@ describe('markup editor helpers', () => {
   it('removes all occurrences of a discontiguous annotation', () => {
     const body = 'Er {{fängt|2}} heute {{an|2}}, zu laufen.';
     expect(removeAnnotationFromMarkup(body, '2')).toBe('Er fängt heute an, zu laufen.');
+  });
+
+  it('inserts and removes position-based [^id] note citations without breaking spans', () => {
+    expect(nextNoteCitationId({})).toBe('n1');
+    expect(nextNoteCitationId({ n1: { createdAt: 't', updatedAt: 't' }, n4: { createdAt: 't', updatedAt: 't' } })).toBe('n5');
+
+    const body = 'Er {{ging|1}} gestern los.';
+    // After "ging" (plain offset 7) -> placed outside {{ging|1}}
+    const afterSpan = insertNoteCitationAtPlainOffset(body, 7, 'n1');
+    expect(afterSpan).toEqual({ ok: true, bodyMarkup: 'Er {{ging|1}}[^n1] gestern los.' });
+
+    // Removing the word annotation leaves [^n1] intact
+    if (afterSpan.ok) {
+      expect(removeAnnotationFromMarkup(afterSpan.bodyMarkup, '1')).toBe('Er ging[^n1] gestern los.');
+      // Wrapping "gestern" (plain offset [8, 15)) still works with [^n1] contributing 0 chars
+      const wrapped = wrapPlainTextRangeInMarkup(afterSpan.bodyMarkup, 8, 15, '2');
+      expect(wrapped).toEqual({ ok: true, bodyMarkup: 'Er {{ging|1}}[^n1] {{gestern|2}} los.' });
+      // Removing citation restores original text
+      expect(removeNoteCitationFromMarkup(afterSpan.bodyMarkup, 'n1')).toBe(body);
+    }
+
+    // After unannotated word "gestern" (plain offset 15)
+    const afterPlain = insertNoteCitationAtPlainOffset(body, 15, 'n2');
+    expect(afterPlain).toEqual({ ok: true, bodyMarkup: 'Er {{ging|1}} gestern[^n2] los.' });
   });
 });

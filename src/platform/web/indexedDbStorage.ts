@@ -1,9 +1,10 @@
 import { normalizeLanguageCode } from '../../core/dictionary';
-import type { DictionaryFile, LanguageCode, LocalConflict, TextDocument } from '../../core/models';
+import type { DictionaryFile, LanguageCode, LocalConflict, NoteItem, TextDocument } from '../../core/models';
 import {
   DEFAULT_APP_SETTINGS,
   type AppSettings,
   type DictionarySyncRecord,
+  type NoteSyncRecord,
   type PlatformStorage,
   type PutOptions,
   type StarDictCachePack,
@@ -11,10 +12,11 @@ import {
 } from '../types';
 
 const DB_NAME = 'linguae_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORE_TEXTS = 'texts';
 const STORE_DICTIONARIES = 'dictionaries';
+const STORE_NOTES = 'notes';
 const STORE_CONFLICTS = 'local_conflicts'; // Strictly local-only
 const STORE_SYNC_META = 'sync_meta';       // Strictly local-only
 const STORE_STARDICT = 'stardict_cache';   // Strictly local-only
@@ -62,6 +64,9 @@ export class IndexedDbStorage implements PlatformStorage {
         }
         if (!db.objectStoreNames.contains(STORE_DICTIONARIES)) {
           db.createObjectStore(STORE_DICTIONARIES, { keyPath: 'language' });
+        }
+        if (!db.objectStoreNames.contains(STORE_NOTES)) {
+          db.createObjectStore(STORE_NOTES, { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains(STORE_CONFLICTS)) {
           db.createObjectStore(STORE_CONFLICTS, { keyPath: 'id' });
@@ -174,6 +179,52 @@ export class IndexedDbStorage implements PlatformStorage {
     await txDone(tx);
   }
 
+  async listNotes(includeDeleted = false): Promise<NoteItem[]> {
+    const db = await this.open();
+    const tx = db.transaction(STORE_NOTES, 'readonly');
+    const all = (await reqToPromise(tx.objectStore(STORE_NOTES).getAll())) as NoteItem[];
+    const filtered = includeDeleted ? all : all.filter((note) => !note.deletedAt);
+    return filtered.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async getNote(id: string): Promise<NoteItem | null> {
+    const db = await this.open();
+    const tx = db.transaction(STORE_NOTES, 'readonly');
+    const found = (await reqToPromise(tx.objectStore(STORE_NOTES).get(id))) as NoteItem | undefined;
+    return found ?? null;
+  }
+
+  async putNote(note: NoteItem, options?: PutOptions): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction([STORE_NOTES, STORE_SYNC_META], 'readwrite');
+    tx.objectStore(STORE_NOTES).put(note);
+
+    if (options?.markDirty !== false) {
+      const syncStore = tx.objectStore(STORE_SYNC_META);
+      const syncKey = `note:${note.id}`;
+      const existing = (await reqToPromise(syncStore.get(syncKey))) as NoteSyncRecord | undefined;
+      syncStore.put(
+        {
+          id: note.id,
+          etag: existing?.etag,
+          lastSyncedAt: existing?.lastSyncedAt,
+          dirty: true,
+        } satisfies NoteSyncRecord,
+        syncKey,
+      );
+    }
+
+    await txDone(tx);
+  }
+
+  async deleteNote(id: string, now: string = new Date().toISOString()): Promise<void> {
+    const existing = await this.getNote(id);
+    if (!existing) {
+      return;
+    }
+    await this.putNote({ ...existing, updatedAt: now, deletedAt: now }, { markDirty: true });
+  }
+
   async listConflicts(): Promise<LocalConflict[]> {
     const db = await this.open();
     const tx = db.transaction(STORE_CONFLICTS, 'readonly');
@@ -269,6 +320,39 @@ export class IndexedDbStorage implements PlatformStorage {
     const key = normalizeLanguageCode(record.language);
     const tx = db.transaction(STORE_SYNC_META, 'readwrite');
     tx.objectStore(STORE_SYNC_META).put({ ...record, language: key }, `dict:${key}`);
+    await txDone(tx);
+  }
+
+  async getNoteSyncRecord(id: string): Promise<NoteSyncRecord | null> {
+    const db = await this.open();
+    const tx = db.transaction(STORE_SYNC_META, 'readonly');
+    const rec = (await reqToPromise(tx.objectStore(STORE_SYNC_META).get(`note:${id}`))) as
+      | NoteSyncRecord
+      | undefined;
+    return rec ?? null;
+  }
+
+  async listNoteSyncRecords(): Promise<NoteSyncRecord[]> {
+    const db = await this.open();
+    const tx = db.transaction(STORE_SYNC_META, 'readonly');
+    const store = tx.objectStore(STORE_SYNC_META);
+    const keys = (await reqToPromise(store.getAllKeys())) as IDBValidKey[];
+    const values: NoteSyncRecord[] = [];
+    for (const key of keys) {
+      if (typeof key === 'string' && key.startsWith('note:')) {
+        const val = (await reqToPromise(store.get(key))) as NoteSyncRecord | undefined;
+        if (val) {
+          values.push(val);
+        }
+      }
+    }
+    return values;
+  }
+
+  async putNoteSyncRecord(record: NoteSyncRecord): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(STORE_SYNC_META, 'readwrite');
+    tx.objectStore(STORE_SYNC_META).put(record, `note:${record.id}`);
     await txDone(tx);
   }
 

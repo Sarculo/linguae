@@ -20,8 +20,13 @@ export function TextEditorView({ document: doc, onCancel, onSaved }: TextEditorV
   const [saving, setSaving] = useState(false);
 
   const issues = useMemo(
-    () => validateMarkupAgainstAnnotations(bodyMarkup, Object.keys(doc.annotations)),
-    [bodyMarkup, doc.annotations],
+    () =>
+      validateMarkupAgainstAnnotations(
+        bodyMarkup,
+        Object.keys(doc.annotations),
+        Object.keys(doc.noteCitations ?? {}),
+      ),
+    [bodyMarkup, doc.annotations, doc.noteCitations],
   );
   const errors = issues.filter((i) => i.severity === 'error');
   const warnings = issues.filter((i) => i.severity === 'warning');
@@ -153,8 +158,8 @@ export function TextEditorView({ document: doc, onCancel, onSaved }: TextEditorV
           onChange={(e) => setBodyMarkup(e.target.value)}
         />
         <p className={styles.hint}>
-          Keep <code>&#123;&#123;word|id&#125;&#125;</code> markers intact to preserve linked notes
-          while fixing typos or adding paragraphs.
+          Keep <code>&#123;&#123;word|id&#125;&#125;</code> and <code>[^id]</code> markers intact
+          to preserve linked explanations and note citations while fixing typos or adding paragraphs.
         </p>
       </div>
 

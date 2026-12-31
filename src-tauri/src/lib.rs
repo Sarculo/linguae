@@ -2,7 +2,8 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use linguae_core::{
     check_for_update, download_release_asset, launch_desktop_installer, AppKind, AppSettings,
     DictionaryFile, DictionarySyncRecord, InstallUpdateResult, LocalConflict, LocalFileStorage,
-    StarDictCachePackWire, TextDocument, TextSyncRecord, UpdateCheckResult, APP_VERSION,
+    NoteItem, NoteSyncRecord, StarDictCachePackWire, TextDocument, TextSyncRecord,
+    UpdateCheckResult, APP_VERSION,
 };
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -121,6 +122,63 @@ fn linguae_storage_put_dictionary(
     mark_dirty: bool,
 ) -> Result<(), String> {
     state.storage.put_dictionary(&file, mark_dirty)
+}
+
+#[tauri::command]
+fn linguae_storage_list_notes(
+    state: State<'_, AppState>,
+    include_deleted: bool,
+) -> Result<Vec<NoteItem>, String> {
+    state.storage.list_notes(include_deleted)
+}
+
+#[tauri::command]
+fn linguae_storage_get_note(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<NoteItem>, String> {
+    state.storage.get_note(&id)
+}
+
+#[tauri::command]
+fn linguae_storage_put_note(
+    state: State<'_, AppState>,
+    note: NoteItem,
+    mark_dirty: bool,
+) -> Result<(), String> {
+    state.storage.put_note(&note, mark_dirty)
+}
+
+#[tauri::command]
+fn linguae_storage_delete_note(
+    state: State<'_, AppState>,
+    id: String,
+    now: String,
+) -> Result<(), String> {
+    state.storage.delete_note(&id, Some(&now))
+}
+
+#[tauri::command]
+fn linguae_storage_get_note_sync(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<NoteSyncRecord>, String> {
+    state.storage.get_note_sync_record(&id)
+}
+
+#[tauri::command]
+fn linguae_storage_list_note_sync(
+    state: State<'_, AppState>,
+) -> Result<Vec<NoteSyncRecord>, String> {
+    state.storage.list_note_sync_records()
+}
+
+#[tauri::command]
+fn linguae_storage_put_note_sync(
+    state: State<'_, AppState>,
+    record: NoteSyncRecord,
+) -> Result<(), String> {
+    state.storage.put_note_sync_record(&record)
 }
 
 #[tauri::command]
@@ -343,6 +401,13 @@ pub fn run() {
             linguae_storage_list_dictionaries,
             linguae_storage_get_dictionary,
             linguae_storage_put_dictionary,
+            linguae_storage_list_notes,
+            linguae_storage_get_note,
+            linguae_storage_put_note,
+            linguae_storage_delete_note,
+            linguae_storage_get_note_sync,
+            linguae_storage_list_note_sync,
+            linguae_storage_put_note_sync,
             linguae_storage_list_conflicts,
             linguae_storage_add_conflicts,
             linguae_storage_replace_conflicts,

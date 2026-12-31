@@ -4,6 +4,7 @@ import {
   runSync,
   WebDavSyncBackend,
   type DictionaryFile,
+  type NoteItem,
   type TextDocument,
 } from '../../src/core';
 import { MemoryStorage, type PlatformHttp, type PlatformHttpRequest, type PlatformHttpResponse } from '../../src/platform';
@@ -226,6 +227,29 @@ describe('WebDAV sync engine (DEC-017)', () => {
     };
     await storage.putDictionary(localDict, { markDirty: true });
 
+    // Seed remote-only note and local-only note
+    const remoteNote: NoteItem = {
+      schemaVersion: 1,
+      id: 'note-remote',
+      header: 'Remote Grammar Note',
+      content: 'Details from device B.',
+      createdAt: '2026-12-30T08:00:00.000Z',
+      updatedAt: '2026-12-30T08:00:00.000Z',
+      deletedAt: null,
+    };
+    server.seedJson('/linguae/notes/note-remote.json', remoteNote);
+
+    const localNote: NoteItem = {
+      schemaVersion: 1,
+      id: 'note-local',
+      header: 'Local Reading Note',
+      content: 'Remember chapter 2.',
+      createdAt: '2026-12-30T09:00:00.000Z',
+      updatedAt: '2026-12-30T09:00:00.000Z',
+      deletedAt: null,
+    };
+    await storage.putNote(localNote, { markDirty: true });
+
     // Seed a STRICTLY LOCAL-ONLY conflict
     await storage.addConflicts([
       {
@@ -258,6 +282,10 @@ describe('WebDAV sync engine (DEC-017)', () => {
     expect(report.textConflictCopies).toBe(1);
     expect(report.dictionariesMerged).toBe(1);
     expect(report.dictionariesPushed).toBe(1);
+    expect(report.notesPulled).toBe(1);
+    expect(report.notesPushed).toBe(1);
+    expect((await storage.getNote('note-remote'))?.header).toBe('Remote Grammar Note');
+    expect(server.files.has('/linguae/notes/note-local.json')).toBe(true);
 
     // Both concurrent versions preserved
     expect((await storage.getText('shared-1'))?.bodyMarkup).toBe('Remote edit version.');

@@ -309,4 +309,122 @@ describe('UI contracts (AGENTS.md invariants)', () => {
     expect(screen.getByRole('button', { name: 'Check for Updates' })).toBeInTheDocument();
     expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
   });
+
+  it('opens unannotated word directly into Add Note with Headword default, no placeholders, and triangle-button dropdowns', async () => {
+    const user = userEvent.setup();
+    const storage = await seedSampleApp();
+    render(<App storage={storage} http={noopHttp} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Read' }));
+
+    // Click an unannotated word NOT in Personal Dictionary ("Wetter")
+    await user.click(screen.getByText('Wetter'));
+    const dialog = await screen.findByRole('dialog');
+
+    // 2a: No "Not annotated yet" line
+    expect(within(dialog).queryByText(/Not annotated yet/i)).not.toBeInTheDocument();
+
+    // 2b: Label is "Headword", not "Headword (Lemma)"
+    const headwordInput = within(dialog).getByLabelText('Headword') as HTMLInputElement;
+    expect(within(dialog).queryByText(/Headword \(Lemma\)/i)).not.toBeInTheDocument();
+    expect(headwordInput).not.toHaveAttribute('list');
+    expect(headwordInput).toHaveAttribute('autocomplete', 'off');
+
+    // 2e: No placeholders on Explanation or Here:
+    const expInput = within(dialog).getByLabelText('Explanation');
+    const hereInput = within(dialog).getByLabelText('Here:');
+    expect(expInput).not.toHaveAttribute('placeholder');
+    expect(hereInput).not.toHaveAttribute('placeholder');
+
+    // 2c: Link Existing Headword is present at the bottom of the Add Note form
+    const pickerInput = within(dialog).getByLabelText('Link Existing Headword');
+    expect(pickerInput).toHaveAttribute('autocomplete', 'off');
+    expect(
+      expInput.compareDocumentPosition(pickerInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // 2f: Clicking textboxes does NOT pop up dropdown lists; triangle buttons do
+    await user.click(headwordInput);
+    expect(within(dialog).queryByText('gehen')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Toggle Headword List' }));
+    expect(within(dialog).getByText('gehen')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Toggle Headword List' }));
+    expect(within(dialog).queryByText('gehen')).not.toBeInTheDocument();
+
+    await user.click(pickerInput);
+    expect(within(dialog).queryByText('anfangen')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Toggle Personal Dictionary List' }));
+    expect(within(dialog).getByText('anfangen')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Toggle Personal Dictionary List' }));
+
+    // 2d: Save with empty Headword + non-empty Explanation defaults headword to "Wetter"
+    await user.type(expInput, 'weather');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    const savedDict = await storage.getDictionary('de');
+    expect(savedDict?.entries.wetter?.headword).toBe('Wetter');
+    expect(savedDict?.entries.wetter?.explanation).toBe('weather');
+
+    // Re-click "Wetter" and confirm explanation is preserved & visible
+    await user.click(screen.getByText('Wetter'));
+    const reopen = await screen.findByRole('dialog');
+    expect(within(reopen).getByText('weather')).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
+  });
+
+  it('supports Notes view CRUD and position-based footnote * citations in Reader', async () => {
+    const user = userEvent.setup();
+    const storage = await seedSampleApp();
+    render(<App storage={storage} http={noopHttp} />);
+
+    // Create a note in the Notes tab
+    const nav = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    await user.click(within(nav).getByRole('button', { name: 'Notes' }));
+    await user.click(screen.getByRole('button', { name: 'New Note' }));
+    await user.type(screen.getByLabelText('Header'), 'Verb Position Rule');
+    await user.type(screen.getByLabelText('Content'), 'In main clauses the conjugated verb is second.');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('heading', { name: 'Verb Position Rule' })).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
+
+    // Go to Reader and insert a footnote citation after "ging" via fixed * Note button
+    await user.click(within(nav).getByRole('button', { name: 'Texts' }));
+    await user.click(await screen.findByRole('button', { name: 'Read' }));
+
+    await user.click(screen.getByRole('button', { name: '* Note' }));
+    expect(screen.getByText('Click a word to place *')).toBeInTheDocument();
+    await user.click(screen.getByText('ging'));
+
+    // Auto-opened Note Citation menu offers New Note / Attach Existing Note
+    const noteDialog = await screen.findByRole('dialog', { name: 'Note Citation' });
+    expect(within(noteDialog).getByRole('button', { name: 'New Note' })).toBeInTheDocument();
+    expect(within(noteDialog).getByRole('button', { name: 'Attach Existing Note' })).toBeInTheDocument();
+
+    // Citation marker is placed right after {{ging|1}} in bodyMarkup (outside the word span!)
+    const updatedDoc = await storage.getText('sample-1');
+    expect(updatedDoc?.bodyMarkup).toContain('{{ging|1}}[^n1]');
+
+    // Attach existing note using triangle button (never auto-pops on focus)
+    await user.click(within(noteDialog).getByRole('button', { name: 'Attach Existing Note' }));
+    const searchInput = within(noteDialog).getByLabelText('Search Notes');
+    await user.click(searchInput);
+    expect(within(noteDialog).queryByText('Verb Position Rule')).not.toBeInTheDocument();
+    await user.click(within(noteDialog).getByRole('button', { name: 'Toggle Notes List' }));
+    expect(within(noteDialog).getByText('Verb Position Rule')).toBeInTheDocument();
+    await user.click(within(noteDialog).getByRole('button', { name: 'Attach' }));
+
+    expect(await within(noteDialog).findByText('In main clauses the conjugated verb is second.')).toBeInTheDocument();
+    await user.click(within(noteDialog).getByRole('button', { name: 'Close' }));
+
+    // Re-open via superscript * button
+    await user.click(screen.getByRole('button', { name: 'Note: Verb Position Rule' }));
+    const reopened = await screen.findByRole('dialog', { name: 'Verb Position Rule' });
+    expect(within(reopened).getByText('In main clauses the conjugated verb is second.')).toBeInTheDocument();
+
+    // Remove citation
+    await user.click(within(reopened).getByRole('button', { name: 'Remove Citation' }));
+    const afterRemove = await storage.getText('sample-1');
+    expect(afterRemove?.bodyMarkup).not.toContain('[^n1]');
+    expect(document.body.textContent ?? '').not.toMatch(/\b(default|contextual)\b/i);
+  });
 });

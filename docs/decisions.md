@@ -310,3 +310,23 @@ This file records every significant product and technical decision — **Approve
   - **Updater Case-Insensitivity**: Match desktop release asset prefixes case-insensitively (`linguae_`) in `crates/linguae-core/src/updater.rs` so both `Linguae_1.0.2_*` and legacy `linguae_1.0.1_*` assets are recognized.
 - **Alternatives Considered:** Changing `identifier` or WebDAV paths (rejected — breaks existing local user data and sync); using `WixUtilExtension` in `main.wxs` (rejected — Tauri bundler does not pass `-ext WixUtilExtension`); telling users to manually delete `%LOCALAPPDATA%\dev.linguae.app\EBWebView` (rejected — poor UX compared to automatic one-shot eviction).
 - **Consequences:** Existing `v1.0.0`/`v1.0.1` installs migrate seamlessly to `Linguae` `v1.0.2`, never get trapped on stale Service Worker caches, and uninstall cleanly from custom directories.
+
+---
+
+### `DEC-027` — General `Notes` with Footnote Citations (`*`) & Unannotated Word Popover UX Fixes
+- **Status:** Approved
+- **Date:** 2026-12-31
+- **Context:** After upgrading to `Linguae` `v1.0.2`, the user requested two sets of improvements:
+  1. A dedicated **`Notes`** collection (like Personal Dictionary, synced & cached locally, containing only **`Header`** and **`Content`**) that can be cited positionally inside texts via a clickable superscript **`*`** inserted via a fixed **`Note`** button in Reading Mode (not attached to the word itself so editing/deleting the word preserves the citation).
+  2. Word popover UX refinements (`2a`–`2f`): remove `"Not annotated yet. No..."` helper copy; rename **`Headword (Lemma)`** → **`Headword`**; open unannotated words directly in the **`Add Note`** menu with **`Link Existing Headword`** at the bottom; default blank `Headword` to the currently selected word on save (fixing lost explanations); remove placeholders from **`Explanation`** and **`Here:`**; and replace auto-popping dropdown/datalist menus with explicit right-side triangle buttons (`▾` / `▴`).
+- **Decision:**
+  - **Notes Storage & Sync**: Add `NoteItem` (`schemaVersion: 1`, `id`, `header`, `content`, `createdAt`, `updatedAt`, `deletedAt`) synced to `<webdav-root>/notes/<id>.json` (same ETag + conflict-copy model as texts) and stored locally in IndexedDB `notes` store (`DB_VERSION = 2`), `MemoryStorage`, and `LocalFileStorage` (`notes/<id>.json`) across both TS and Rust (`crates/linguae-core`, `src-tauri/`).
+  - **Position-Based Footnote Markup (`[^id]`)**: Extend `bodyMarkup` parsing/serialization in both TS and Rust with `[^<id>]` (`NoteCitationToken`, contributing `0` plain-text characters, escaped as `\[^`), mapped via `TextDocument.noteCitations[id] = { noteId?, createdAt, updatedAt }`. Placing `[^n1]` directly after a word keeps it outside `{{surface|id}}` spans so word edits/removals never break the citation.
+  - **Fixed Reader `* Note` Button & Footnote Popover**: Keep a fixed-position **`* Note`** button in the bottom-right corner of `ReaderView`. Clicking it arms note-insertion mode; clicking any word places a raised clickable pill **`*`** marker directly after that word and automatically opens the draggable **`NoteCitationPopover`** (`New Note` / `Attach Existing Note`).
+  - **Word Popover Refinements (`2a`–`2f`)**:
+    - Annotated words remain read-only by default (`DEC-010`).
+    - Unannotated words open directly into the **`Add Note`** form (keeping any exact Personal Dictionary match card with explicit **`Attach`** at the top to preserve `DEC-005`), with **`Link Existing Headword`** appended at the bottom.
+    - **`Headword`** label replaces `Headword (Lemma)`, `<datalist>` is removed, `autoComplete="off"` is set on both `Headword` and `Link Existing Headword`, and explicit right-side triangle buttons (`▾` / `▴`) control the stored lists.
+    - Blank `Headword` defaults to `target.surface.trim()` on save, preventing lost `Explanation`/`Details` entries.
+    - Placeholder text is removed from `Explanation`, `Here:`, and `Headword`.
+- **Consequences:** General grammar/background/reading notes stay cleanly decoupled from word definitions, remain synced across devices, and survive word edits. Unannotated word annotation is faster and eliminates the lost-explanation bug.

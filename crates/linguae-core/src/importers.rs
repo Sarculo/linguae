@@ -303,6 +303,7 @@ pub fn parse_annotated_text_file(
         source,
         body_markup,
         annotations,
+        note_citations: BTreeMap::new(),
         created_at: now.clone(),
         updated_at: now,
         deleted_at: None,

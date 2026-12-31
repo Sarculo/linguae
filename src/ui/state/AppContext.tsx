@@ -12,13 +12,16 @@ import {
   createEmptyDictionaryFile,
   DictionaryProviderRegistry,
   downloadStarDictPack,
+  insertNoteCitationAtPlainOffset,
   nextAnnotationId,
+  nextNoteCitationId,
   normalizeHeadwordDisplay,
   normalizeHeadwordKey,
   normalizeLanguageCode,
   parseAnnotatedTextFile,
   parseDictionaryBatchFile,
   removeAnnotationFromMarkup,
+  removeNoteCitationFromMarkup,
   resolveLocalConflict,
   runSync,
   StarDictProvider,
@@ -30,6 +33,7 @@ import {
   type DictionaryFile,
   type LanguageCode,
   type LocalConflict,
+  type NoteItem,
   type SyncReport,
   type TextAnnotation,
   type TextDocument,
@@ -76,6 +80,7 @@ export interface UpsertAnnotationInput {
   annotationId?: string;
   wrapRange?: { start: number; end: number };
   lemma?: string;
+  fallbackHeadword?: string;
   explanation?: string;
   here?: string;
   details?: string;
@@ -90,6 +95,7 @@ export interface AppContextValue {
   http: PlatformHttp;
   texts: TextDocument[];
   dictionaries: Record<LanguageCode, DictionaryFile>;
+  notes: NoteItem[];
   conflicts: LocalConflict[];
   settings: AppSettings;
   webdavPassword: string;
@@ -138,6 +144,16 @@ export interface AppContextValue {
   deleteDictionaryEntry: (language: LanguageCode, normalizedKey: string) => Promise<void>;
   resolveConflict: (conflictId: string, resolution: ConflictResolution) => Promise<void>;
 
+  createNote: (input: { header: string; content: string }) => Promise<NoteItem>;
+  updateNote: (input: { id: string; header: string; content: string }) => Promise<NoteItem | null>;
+  deleteNote: (id: string) => Promise<void>;
+  insertNoteCitation: (
+    textId: string,
+    plainOffset: number,
+  ) => Promise<{ ok: boolean; citationId?: string; error?: string }>;
+  linkNoteCitation: (textId: string, citationId: string, noteId: string) => Promise<void>;
+  removeNoteCitation: (textId: string, citationId: string) => Promise<void>;
+
   saveSettings: (next: AppSettings, password?: string, githubToken?: string) => Promise<void>;
   testWebDavConnection: (
     settingsOverride?: AppSettings,
@@ -176,11 +192,12 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
   const [ready, setReady] = useState(false);
   const [texts, setTexts] = useState<TextDocument[]>([]);
   const [dictionaries, setDictionaries] = useState<Record<LanguageCode, DictionaryFile>>({});
+  const [notes, setNotes] = useState<NoteItem[]>([]);
   const [conflicts, setConflicts] = useState<LocalConflict[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [webdavPassword, setWebdavPassword] = useState('');
   const [githubToken, setGithubToken] = useState('');
-  const [appVersion, setAppVersion] = useState('1.0.1');
+  const [appVersion, setAppVersion] = useState('1.0.2');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle');
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
@@ -191,16 +208,25 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const refreshAll = useCallback(async () => {
-    const [nextTexts, dictList, nextConflicts, nextSettings, nextPassword, nextToken, nextPacks] =
-      await Promise.all([
-        storage.listTexts(false),
-        storage.listDictionaries(),
-        storage.listConflicts(),
-        storage.getSettings(),
-        storage.getWebDavPassword(),
-        storage.getGithubToken(),
-        storage.listStarDictPacks(),
-      ]);
+    const [
+      nextTexts,
+      dictList,
+      nextNotes,
+      nextConflicts,
+      nextSettings,
+      nextPassword,
+      nextToken,
+      nextPacks,
+    ] = await Promise.all([
+      storage.listTexts(false),
+      storage.listDictionaries(),
+      storage.listNotes(false),
+      storage.listConflicts(),
+      storage.getSettings(),
+      storage.getWebDavPassword(),
+      storage.getGithubToken(),
+      storage.listStarDictPacks(),
+    ]);
 
     const dictMap: Record<LanguageCode, DictionaryFile> = {};
     for (const dict of dictList) {
@@ -209,6 +235,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
 
     setTexts(nextTexts);
     setDictionaries(dictMap);
+    setNotes(nextNotes);
     setConflicts(nextConflicts);
     setSettings(nextSettings);
     setWebdavPassword(nextPassword);
@@ -442,7 +469,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
         nextBodyMarkup = wrapped.bodyMarkup;
       }
 
-      const rawLemma = input.lemma?.trim();
+      const rawLemma = input.lemma?.trim() || input.fallbackHeadword?.trim() || '';
       const lemmaKey = rawLemma ? normalizeHeadwordKey(rawLemma, doc.language) : undefined;
       const here = input.here?.trim();
       const prevAnn = doc.annotations[annotationId];
@@ -485,7 +512,11 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
         if (shouldWrite) {
           const nextExplanation =
             explanation !== undefined ? explanation : (existingEntry?.explanation ?? '');
-          if (nextExplanation.length > 0 || existingEntry !== undefined) {
+          if (
+            nextExplanation.length > 0 ||
+            existingEntry !== undefined ||
+            (details !== undefined && details.length > 0)
+          ) {
             const nextEntry: DictionaryEntry = {
               headword: existingEntry?.headword ?? normalizeHeadwordDisplay(rawLemma),
               explanation: nextExplanation,
@@ -534,6 +565,140 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
           ...doc,
           bodyMarkup: nextBodyMarkup,
           annotations: nextAnnotations,
+          updatedAt: new Date().toISOString(),
+        },
+        { markDirty: true },
+      );
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const createNote = useCallback(
+    async (input: { header: string; content: string }): Promise<NoteItem> => {
+      const now = new Date().toISOString();
+      const note: NoteItem = {
+        schemaVersion: 1,
+        id: crypto.randomUUID(),
+        header: input.header.trim(),
+        content: input.content,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      await storage.putNote(note, { markDirty: true });
+      await refreshAll();
+      return note;
+    },
+    [storage, refreshAll],
+  );
+
+  const updateNote = useCallback(
+    async (input: { id: string; header: string; content: string }): Promise<NoteItem | null> => {
+      const existing = await storage.getNote(input.id);
+      if (!existing) {
+        return null;
+      }
+      const updated: NoteItem = {
+        ...existing,
+        header: input.header.trim(),
+        content: input.content,
+        updatedAt: new Date().toISOString(),
+        deletedAt: null,
+      };
+      await storage.putNote(updated, { markDirty: true });
+      await refreshAll();
+      return updated;
+    },
+    [storage, refreshAll],
+  );
+
+  const deleteNote = useCallback(
+    async (id: string) => {
+      await storage.deleteNote(id);
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const insertNoteCitation = useCallback(
+    async (
+      textId: string,
+      plainOffset: number,
+    ): Promise<{ ok: boolean; citationId?: string; error?: string }> => {
+      const doc = await storage.getText(textId);
+      if (!doc) {
+        return { ok: false, error: 'Text not found.' };
+      }
+      const now = new Date().toISOString();
+      const citationId = nextNoteCitationId(doc.noteCitations);
+      const inserted = insertNoteCitationAtPlainOffset(doc.bodyMarkup, plainOffset, citationId);
+      if (!inserted.ok) {
+        return { ok: false, error: inserted.error };
+      }
+      await storage.putText(
+        {
+          ...doc,
+          bodyMarkup: inserted.bodyMarkup,
+          noteCitations: {
+            ...(doc.noteCitations ?? {}),
+            [citationId]: {
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+          updatedAt: now,
+        },
+        { markDirty: true },
+      );
+      await refreshAll();
+      return { ok: true, citationId };
+    },
+    [storage, refreshAll],
+  );
+
+  const linkNoteCitation = useCallback(
+    async (textId: string, citationId: string, noteId: string) => {
+      const doc = await storage.getText(textId);
+      if (!doc) {
+        return;
+      }
+      const now = new Date().toISOString();
+      const prev = doc.noteCitations?.[citationId];
+      await storage.putText(
+        {
+          ...doc,
+          noteCitations: {
+            ...(doc.noteCitations ?? {}),
+            [citationId]: {
+              noteId,
+              createdAt: prev?.createdAt ?? now,
+              updatedAt: now,
+            },
+          },
+          updatedAt: now,
+        },
+        { markDirty: true },
+      );
+      await refreshAll();
+    },
+    [storage, refreshAll],
+  );
+
+  const removeNoteCitation = useCallback(
+    async (textId: string, citationId: string) => {
+      const doc = await storage.getText(textId);
+      if (!doc) {
+        return;
+      }
+      const nextNoteCitations = { ...(doc.noteCitations ?? {}) };
+      delete nextNoteCitations[citationId];
+      const nextBodyMarkup = removeNoteCitationFromMarkup(doc.bodyMarkup, citationId);
+      await storage.putText(
+        {
+          ...doc,
+          bodyMarkup: nextBodyMarkup,
+          noteCitations: nextNoteCitations,
           updatedAt: new Date().toISOString(),
         },
         { markDirty: true },
@@ -814,6 +979,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       http,
       texts,
       dictionaries,
+      notes,
       conflicts,
       settings,
       webdavPassword,
@@ -841,6 +1007,12 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       upsertDictionaryEntry,
       deleteDictionaryEntry,
       resolveConflict: resolveConflictAction,
+      createNote,
+      updateNote,
+      deleteNote,
+      insertNoteCitation,
+      linkNoteCitation,
+      removeNoteCitation,
       saveSettings,
       testWebDavConnection,
       syncNow,
@@ -856,6 +1028,7 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       http,
       texts,
       dictionaries,
+      notes,
       conflicts,
       settings,
       webdavPassword,
@@ -883,6 +1056,12 @@ export function AppProvider({ children, storage: injectedStorage, http: injected
       upsertDictionaryEntry,
       deleteDictionaryEntry,
       resolveConflictAction,
+      createNote,
+      updateNote,
+      deleteNote,
+      insertNoteCitation,
+      linkNoteCitation,
+      removeNoteCitation,
       saveSettings,
       testWebDavConnection,
       syncNow,

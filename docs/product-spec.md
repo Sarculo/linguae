@@ -18,12 +18,13 @@ Internal data models distinguish between dictionary-level meaning and occurrence
 
 ## 2. Information Architecture
 
-**Linguae** has four top-level areas:
+**Linguae** has five top-level areas:
 
 1. **Texts (Library & Reader)** — Browse, search, filter by language, import, create, read, and annotate texts.
 2. **Personal Dictionary** — Language-scoped dictionary viewer/editor showing **`Explanation`** and **`Details`**, plus batch import and a **Conflicts** section (when local-only conflicts exist).
-3. **Import** — Accessible from both Texts and Personal Dictionary to import `.linguae.md` annotated texts or `.linguae-dict.yaml` / `.json` dictionary batches.
-4. **Settings** — WebDAV connection & sync controls, language list, reading preferences (including default highlight toggle state), and dictionary providers (Wiktionary toggle + StarDict WebDAV folder & local cache).
+3. **Notes** — Language-independent general notes (synced and cached locally) with only **`Header`** and **`Content`**, citable anywhere inside texts via position-based superscript **`*`** markers.
+4. **Import** — Accessible from both Texts and Personal Dictionary to import `.linguae.md` annotated texts or `.linguae-dict.yaml` / `.json` dictionary batches.
+5. **Settings** — WebDAV connection & sync controls, language list, reading preferences (including default highlight toggle state), and dictionary providers (Wiktionary toggle + StarDict WebDAV folder & local cache).
 
 ## 3. Pillar 1: Annotated Texts
 
@@ -58,23 +59,25 @@ On desktop and tablet/mobile viewports, clicking a word opens a **floating popov
      - **`Import explanation from…`** quick button (opens the dictionary supplement picker for the headword/surface word).
 - Clicking outside or pressing `Esc` closes the popover.
 
-#### State B: Unannotated Word / Span (Manual Lookup & Explicit Attach — `DEC-005`)
+#### State B: Unannotated Word / Span (Direct `Add Note` — `DEC-005`, `DEC-027`)
 - **Never attaches automatically.**
-- Looks up the clicked word/phrase in the current language's **Personal Dictionary**:
-  - Exact normalized match first.
-  - If an optional lightweight offline lemmatizer is enabled (`DEC-018`), also show candidate lemma matches.
-- Displays:
-  - Surface word/phrase.
-  - Any matching Personal Dictionary entry (read-only preview of **`Explanation`**) with an explicit **Attach** button.
-  - Manual **Search / Pick headword…** input to link to any existing dictionary headword (e.g., manually linking *went* → *go*).
-  - **`Edit`** / **Add note** action to create a new annotation (and optionally a new dictionary entry) for this span.
-  - **`Import explanation from…`** quick action to look up Wiktionary or StarDict without leaving the page.
+- Opens directly into the **`Add Note`** form with no `"Not annotated yet"` placeholder copy:
+  - If an exact Personal Dictionary match exists, shows a compact read-only match card with an explicit **`Attach`** button at the top.
+  - **`Headword`** (no placeholder, `autoComplete="off"`, right-side triangle button `▾` to toggle stored entries — never auto-pops on focus). Leaving **`Headword`** blank on save defaults it to the selected word so `Explanation`/`Details` are never lost.
+  - **`Explanation`** and **`Here:`** (no placeholders) plus collapsible **`Details`**.
+  - Actions: **`Save`**, **`Cancel`**, **`Import Explanation From…`**.
+  - Appended at the bottom: **`Link Existing Headword`** (`autoComplete="off"`, right-side triangle button `▾` to toggle stored entries).
 
-#### State C: Edit Mode (Entered Only via **`Edit`**)
+#### Footnote Note Citations (`*` — `DEC-027`)
+- A fixed-position **`* Note`** button stays visible while scrolling in Reading Mode.
+- Clicking **`* Note`** arms insertion mode (`Click a word to place *`). Clicking any word inserts a position-based **`[^id]`** marker right after that word in `bodyMarkup` (outside `{{surface|id}}` spans, so editing/deleting the word never breaks the citation), renders a clickable superscript **`*`** pill badge, and automatically opens the draggable **`NoteCitationPopover`** with **`New Note`** and **`Attach Existing Note`** tabs.
+- Clicking a linked **`*`** shows the note's **`Header`** and **`Content`** with **`Edit`**, **`Change Note`**, and **`Remove Citation`**.
+
+#### State C: Edit Mode (Entered via **`Edit`** on Annotated Spans)
 - Editable fields:
-  - **Headword (`lemma`)** — optional; searchable autocomplete against the language's Personal Dictionary, or free text to create a new entry.
-  - **`Explanation`** — edits the Personal Dictionary entry's `explanation` for `lemma` (with a clear hint when the entry is shared across multiple annotations/texts).
-  - **`Here:`** — edits the occurrence-specific contextual note (inflection, grammar role, contextual nuance).
+  - **`Headword`** — searchable via explicit right-side triangle button (`▾`), no auto-popup `<datalist>`. Blank on save defaults to the current word.
+  - **`Explanation`** — edits the Personal Dictionary entry's `explanation` (no placeholder text).
+  - **`Here:`** — edits the occurrence-specific contextual note (no placeholder text).
   - **`Details`** — collapsible editor for extended dictionary metadata (IPA, POS, examples, notes, tags).
 - Actions:
   - **`Import explanation from…`** — opens the provider lookup picker and inserts/appends the chosen definition into **`Explanation`** (or optionally **`Here:`** / **`Details`**) without overwriting unless confirmed.

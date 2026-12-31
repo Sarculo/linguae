@@ -219,7 +219,12 @@ export function SettingsView() {
               ? ` (${syncReport.textConflictCopies} conflict copy saved)`
               : ''}{' '}
             · Dictionaries: ↓{syncReport.dictionariesPulled} ↑{syncReport.dictionariesPushed} (
-            {syncReport.dictionariesMerged} merged).
+            {syncReport.dictionariesMerged} merged) · Notes: ↓{syncReport.notesPulled} ↑
+            {syncReport.notesPushed}
+            {syncReport.noteConflictCopies > 0
+              ? ` (${syncReport.noteConflictCopies} conflict copy saved)`
+              : ''}
+            .
           </div>
         )}
         {settings.lastSyncedAt && !syncReport && (

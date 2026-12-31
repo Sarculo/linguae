@@ -1,4 +1,4 @@
-import type { DictionaryFile, LanguageCode, SyncMeta, TextDocument } from '../models';
+import type { DictionaryFile, LanguageCode, NoteItem, SyncMeta, TextDocument } from '../models';
 
 export interface RemoteEntry {
   href: string;
@@ -36,6 +36,10 @@ export interface SyncBackend {
   getDictionary(language: LanguageCode): Promise<RemoteGetResult<DictionaryFile> | null>;
   putDictionary(file: DictionaryFile, ifMatch?: string): Promise<RemotePutResult>;
 
+  listNotes(): Promise<RemoteEntry[]>;
+  getNote(id: string): Promise<RemoteGetResult<NoteItem> | null>;
+  putNote(note: NoteItem, ifMatch?: string): Promise<RemotePutResult>;
+
   listStarDictPackNames(): Promise<string[]>;
   listStarDictPackFiles(packName: string): Promise<RemoteEntry[]>;
   downloadStarDictFile(packName: string, fileName: string): Promise<Uint8Array>;
@@ -48,6 +52,9 @@ export interface SyncReport {
   dictionariesPulled: number;
   dictionariesPushed: number;
   dictionariesMerged: number;
+  notesPulled: number;
+  notesPushed: number;
+  noteConflictCopies: number;
   errors: string[];
   syncedAt: string;
 }

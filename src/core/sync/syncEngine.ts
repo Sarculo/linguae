@@ -1,7 +1,7 @@
 import type { PlatformStorage } from '../../platform/types';
 import { normalizeLanguageCode } from '../dictionary';
 import { mergeDictionaryFiles } from '../merge';
-import type { DictionaryFile, TextDocument } from '../models';
+import type { DictionaryFile, NoteItem, TextDocument } from '../models';
 import type { SyncBackend, SyncReport } from './types';
 
 export interface RunSyncOptions {
@@ -44,6 +44,9 @@ export async function runSync(
     dictionariesPulled: 0,
     dictionariesPushed: 0,
     dictionariesMerged: 0,
+    notesPulled: 0,
+    notesPushed: 0,
+    noteConflictCopies: 0,
     errors: [],
     syncedAt: now,
   };
@@ -298,6 +301,136 @@ export async function runSync(
       report.errors.push(
         `Dictionary "${lang}": ${err instanceof Error ? err.message : String(err)}`,
       );
+    }
+  }
+
+  // --- 3. Sync Notes ---
+  const remoteNoteEntries = await backend.listNotes();
+  const remoteNoteMap = new Map(
+    remoteNoteEntries.map((entry) => [stripJsonExtension(entry.name), entry]),
+  );
+  const localNotes = await storage.listNotes(true);
+  const localNoteMap = new Map(localNotes.map((n) => [n.id, n]));
+  const allNoteIds = new Set([...remoteNoteMap.keys(), ...localNoteMap.keys()]);
+
+  for (const id of allNoteIds) {
+    const remoteEntry = remoteNoteMap.get(id);
+    const localNote = localNoteMap.get(id);
+    const syncRec = await storage.getNoteSyncRecord(id);
+
+    try {
+      if (remoteEntry && !localNote) {
+        const remote = await backend.getNote(id);
+        if (remote) {
+          await storage.putNote(remote.data, { markDirty: false });
+          await storage.putNoteSyncRecord({
+            id,
+            etag: remote.etag ?? remoteEntry.etag,
+            dirty: false,
+            lastSyncedAt: now,
+          });
+          report.notesPulled++;
+        }
+        continue;
+      }
+
+      if (!remoteEntry && localNote) {
+        const putRes = await backend.putNote(localNote);
+        await storage.putNoteSyncRecord({
+          id,
+          etag: putRes.etag,
+          dirty: false,
+          lastSyncedAt: now,
+        });
+        report.notesPushed++;
+        continue;
+      }
+
+      if (remoteEntry && localNote) {
+        const isDirty = Boolean(syncRec?.dirty);
+        const remoteChanged = Boolean(
+          remoteEntry.etag && syncRec?.etag && remoteEntry.etag !== syncRec.etag,
+        );
+
+        if (!isDirty && (remoteChanged || !syncRec?.etag)) {
+          const remote = await backend.getNote(id);
+          if (remote) {
+            if (remote.data.updatedAt !== localNote.updatedAt) {
+              await storage.putNote(remote.data, { markDirty: false });
+              report.notesPulled++;
+            }
+            await storage.putNoteSyncRecord({
+              id,
+              etag: remote.etag ?? remoteEntry.etag,
+              dirty: false,
+              lastSyncedAt: now,
+            });
+          }
+          continue;
+        }
+
+        if (isDirty && !remoteChanged) {
+          try {
+            const putRes = await backend.putNote(localNote, syncRec?.etag);
+            await storage.putNoteSyncRecord({
+              id,
+              etag: putRes.etag ?? remoteEntry.etag,
+              dirty: false,
+              lastSyncedAt: now,
+            });
+            report.notesPushed++;
+            continue;
+          } catch (err) {
+            if (!(err instanceof Error) || !err.message.startsWith('PRECONDITION_FAILED:')) {
+              throw err;
+            }
+          }
+        }
+
+        const remote = await backend.getNote(id);
+        if (!remote) {
+          continue;
+        }
+        if (JSON.stringify(remote.data) === JSON.stringify(localNote)) {
+          await storage.putNoteSyncRecord({
+            id,
+            etag: remote.etag ?? remoteEntry.etag,
+            dirty: false,
+            lastSyncedAt: now,
+          });
+          continue;
+        }
+
+        const copyId = generateId();
+        const conflictCopy: NoteItem = {
+          ...localNote,
+          id: copyId,
+          header: `${localNote.header} (conflict copy)`,
+          updatedAt: now,
+          deletedAt: null,
+        };
+
+        await storage.putNote(remote.data, { markDirty: false });
+        await storage.putNoteSyncRecord({
+          id,
+          etag: remote.etag ?? remoteEntry.etag,
+          dirty: false,
+          lastSyncedAt: now,
+        });
+        const copyPut = await backend.putNote(conflictCopy);
+        await storage.putNote(conflictCopy, { markDirty: false });
+        await storage.putNoteSyncRecord({
+          id: copyId,
+          etag: copyPut.etag,
+          dirty: false,
+          lastSyncedAt: now,
+        });
+        report.notesPulled++;
+        report.noteConflictCopies++;
+        report.notesPushed++;
+      }
+    } catch (err) {
+      report.errors.push(`Note "${id}": ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 

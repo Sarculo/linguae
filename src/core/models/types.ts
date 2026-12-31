@@ -1,6 +1,13 @@
 /** ISO 639-1 (preferred) or BCP-47 language code, lowercased (e.g., "de", "fr", "en"). */
 export type LanguageCode = string;
 
+export interface TextNoteCitation {
+  /** Linked NoteItem ID inside <webdav-root>/notes/<id>.json (optional until attached). */
+  noteId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** Canonical text document synced to <webdav-root>/texts/<id>.json */
 export interface TextDocument {
   schemaVersion: 1;
@@ -10,12 +17,25 @@ export interface TextDocument {
   tags?: string[];
   source?: string;
   /**
-   * Canonical body stored directly in {{surface|id}} markup.
+   * Canonical body stored directly in {{surface|id}} markup (and [^id] footnote citations).
    * Zero character offsets; supports multi-word and discontiguous spans.
    */
   bodyMarkup: string;
   /** Keyed by annotation ID referenced in bodyMarkup. */
   annotations: Record<string, TextAnnotation>;
+  /** Keyed by note citation ID referenced via [^id] in bodyMarkup. */
+  noteCitations?: Record<string, TextNoteCitation>;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string | null;
+}
+
+/** Canonical general note synced to <webdav-root>/notes/<id>.json */
+export interface NoteItem {
+  schemaVersion: 1;
+  id: string;
+  header: string;
+  content: string;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;

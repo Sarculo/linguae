@@ -1,4 +1,4 @@
-import type { DictionaryFile, LanguageCode, LocalConflict, TextDocument } from '../core/models';
+import type { DictionaryFile, LanguageCode, LocalConflict, NoteItem, TextDocument } from '../core/models';
 
 export interface PlatformHttpRequest {
   method: string;
@@ -29,6 +29,13 @@ export interface TextSyncRecord {
 
 export interface DictionarySyncRecord {
   language: LanguageCode;
+  etag?: string;
+  dirty: boolean;
+  lastSyncedAt?: string;
+}
+
+export interface NoteSyncRecord {
+  id: string;
   etag?: string;
   dirty: boolean;
   lastSyncedAt?: string;
@@ -121,6 +128,12 @@ export interface PlatformStorage {
   getDictionary(language: LanguageCode): Promise<DictionaryFile | null>;
   putDictionary(file: DictionaryFile, options?: PutOptions): Promise<void>;
 
+  // Notes
+  listNotes(includeDeleted?: boolean): Promise<NoteItem[]>;
+  getNote(id: string): Promise<NoteItem | null>;
+  putNote(note: NoteItem, options?: PutOptions): Promise<void>;
+  deleteNote(id: string, now?: string): Promise<void>;
+
   // Strictly local-only conflicts (NEVER synced)
   listConflicts(): Promise<LocalConflict[]>;
   addConflicts(conflicts: readonly LocalConflict[]): Promise<void>;
@@ -133,6 +146,9 @@ export interface PlatformStorage {
   getDictSyncRecord(language: LanguageCode): Promise<DictionarySyncRecord | null>;
   listDictSyncRecords(): Promise<DictionarySyncRecord[]>;
   putDictSyncRecord(record: DictionarySyncRecord): Promise<void>;
+  getNoteSyncRecord(id: string): Promise<NoteSyncRecord | null>;
+  listNoteSyncRecords(): Promise<NoteSyncRecord[]>;
+  putNoteSyncRecord(record: NoteSyncRecord): Promise<void>;
 
   // Local StarDict cache (local-only)
   listStarDictPacks(): Promise<StarDictCachePack[]>;
